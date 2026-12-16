@@ -59,7 +59,7 @@
   "pnpm": {
     "overrides": {
       "postcss-selector-parser": "^7.1.6",
-      "dompurify": "^3.4.18"
+      "dompurify": "3.5.0"
     }
   }
 }

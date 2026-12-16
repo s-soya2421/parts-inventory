@@ -28,6 +28,8 @@ jobs:
         run: node --test tests/sheetjs-integrity.test.mjs
       - name: Install immutable dependencies
         run: pnpm install --frozen-lockfile
+      - name: Authorized preview safety tests
+        run: node --test scripts/preview-control.test.mjs
       - name: Lint
         run: pnpm lint
       - name: Web regression tests
@@ -36,6 +38,15 @@ jobs:
         run: pnpm test:integration
       - name: Typecheck and build
         run: pnpm build
+      - name: Rehearse isolated Worker artifact (no Cloudflare credentials)
+        run: |
+          set -euo pipefail
+          pnpm exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-bundle"
+          mkdir -p "$RUNNER_TEMP/preview-artifact"
+          cp "$RUNNER_TEMP/worker-bundle/index.js" "$RUNNER_TEMP/preview-artifact/index.js"
+          cp -r dist/client "$RUNNER_TEMP/preview-artifact/assets"
+          cp -r migrations "$RUNNER_TEMP/preview-artifact/migrations"
+          PREVIEW_ARTIFACT="$RUNNER_TEMP/preview-artifact" node --input-type=module -e 'import { validateArtifact } from "./scripts/preview-deploy.mjs"; validateArtifact(process.env.PREVIEW_ARTIFACT);'
       - name: Fail CI on high-severity production advisories
         run: pnpm audit --prod --audit-level high
       - name: Full production advisory report (informational)
