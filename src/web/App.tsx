@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
 import { ScrollToTop } from "./components/ScrollToTop";
+import { WarehouseExperimentRoute } from "./experiments/warehouse-3d/route";
 import { ExportPage } from "./routes/ExportPage";
 import { ImportPage } from "./routes/ImportPage";
 import { PartCreatePage } from "./routes/PartCreatePage";
@@ -27,6 +28,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Navigate to="/parts" replace />} />
         <Route path="/find" element={<FindPage />} />
+        <Route path="/experiments/warehouse-3d" element={<WarehouseExperimentRoute />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/bug-report" element={<BugReportPage />} />
         <Route path="/parts" element={<PartsListPage />} />
