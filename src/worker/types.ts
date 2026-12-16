@@ -7,6 +7,7 @@ export type Env = {
     BASIC_AUTH_PASSWORD?: string;
     RATE_LIMIT_REQUIRED?: string;
     ENTRY_LIMITER?: RequestLimiter;
+    AUTH_FAILURE_LIMITER?: RequestLimiter;
     WRITE_LIMITER?: RequestLimiter;
     HEAVY_LIMITER?: RequestLimiter;
     ASSETS?: Fetcher;

@@ -1,5 +1,6 @@
 import { createMiddleware } from "hono/factory";
 import type { Env } from "../types";
+import { limitAuthFailure } from "./rate-limit";
 
 const REALM = "electronics-inventory";
 export const BASIC_AUTH_CHALLENGE = `Basic realm="${REALM}", charset="UTF-8"`;
@@ -81,12 +82,19 @@ export const requireBasicAuth = createMiddleware<Env>(async (c, next) => {
     );
   }
 
-  const credentials = parseBasicAuthorization(c.req.header("authorization"));
+  const authorization = c.req.header("authorization");
+  const credentials = parseBasicAuthorization(authorization);
   if (
     !credentials ||
     !timingSafeEqual(credentials.user, configuredUser) ||
     !timingSafeEqual(credentials.password, configuredPassword)
   ) {
+    // Only submitted, rejected credentials consume the failure quota. An initial
+    // browser challenge without credentials and a cancelled logout do not.
+    if (authorization) {
+      const blocked = await limitAuthFailure(c);
+      if (blocked) return blocked;
+    }
     // This is still a 401 challenge, not an authentication bypass. Ordinary
     // pages/APIs and GET /api/logout keep their existing protection and body.
     if (c.req.method === "POST" && c.req.path === "/api/logout") {

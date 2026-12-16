@@ -27,6 +27,12 @@ export const limitEntry = createMiddleware<Env>(async (c, next) => {
   await next();
 });
 
+// Count only rejected credential submissions; the initial browser challenge,
+// successful authentication and a credential-free logout retry are not failures.
+export function limitAuthFailure(c: Context<Env>): Promise<Response | undefined> {
+  return check(c, c.env.AUTH_FAILURE_LIMITER, c.req.header("cf-connecting-ip") || "unknown");
+}
+
 // Shared account: cap expensive actions across clients at each edge location.
 // This is an abuse/cost guardrail, not an authorization or exact global quota.
 export const limitApiOperations = createMiddleware<Env>(async (c, next) => {
