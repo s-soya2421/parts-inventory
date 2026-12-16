@@ -100,7 +100,7 @@ export class CategoriesRepository {
       const result = await this.db.prepare("DELETE FROM categories WHERE id = ?").bind(id).run();
       if (result.meta.changes === 0) throw new AppError("CATEGORY_NOT_FOUND", "Category not found.", 404);
     } catch (error) {
-      if (error instanceof Error && /FOREIGN KEY constraint failed/i.test(error.message)) {
+      if (/FOREIGN KEY constraint failed/i.test(String(error))) {
         throw new AppError("CATEGORY_IN_USE", "関連する部品または子カテゴリがあるため削除できません。", 409);
       }
       throw error;

@@ -572,10 +572,10 @@ export class PartsRepository {
         throw new AppError("PART_NOT_FOUND", "Part not found.", 404);
       }
     } catch (error) {
-      if (error instanceof Error && /PART_IN_PROJECT/i.test(error.message)) {
+      if (/PART_IN_PROJECT/i.test(String(error))) {
         throw new AppError("PART_IN_PROJECT", "プロジェクトで使用中です。関連付けを解除してから完全削除してください。", 409);
       }
-      if (error instanceof Error && /FOREIGN KEY constraint failed/i.test(error.message)) {
+      if (/FOREIGN KEY constraint failed/i.test(String(error))) {
         throw new AppError("PART_IN_USE", "関連データが残っているため完全削除できません。関連付けを確認してください。", 409);
       }
       throw error;
