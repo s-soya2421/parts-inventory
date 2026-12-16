@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { Category, AttributeDefinition } from "@shared/types";
 import { Loading } from "../components/ui/Loading";
 import { apiClient } from "../lib/api-client";
@@ -8,6 +8,9 @@ type SpecFilterOperator = "eq" | "gte" | "gt" | "lte" | "lt";
 
 export function FindPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const parentParam = searchParams.get("parentId");
+  const [loadError, setLoadError] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
   const [uniqueSpecs, setUniqueSpecs] = useState<AttributeDefinition[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -36,8 +39,7 @@ export function FindPage() {
 
       unique.sort((a, b) => a.label.localeCompare(b.label, "ja-JP"));
       setUniqueSpecs(unique);
-      setIsLoading(false);
-    });
+    }).catch(() => setLoadError("カテゴリ・電気的特性の読み込みに失敗しました。")).finally(() => setIsLoading(false));
   }, []);
 
   async function selectSpec(spec: AttributeDefinition) {
@@ -72,6 +74,15 @@ export function FindPage() {
   }
 
   if (isLoading) return <Loading />;
+  if (loadError) return <p role="alert" className="p-4 text-app-danger">{loadError}</p>;
+  const parent = parentParam === null ? undefined : categories.find((category) => category.parentId == null && String(category.id) === parentParam);
+  if (parentParam !== null && !parent) return (
+    <div className="space-y-3 p-4">
+      <p role="alert">親カテゴリが見つかりません。</p>
+      <Link className="btn" to="/find">親カテゴリ一覧へ戻る</Link>
+    </div>
+  );
+  const visibleCategories = parent ? categories.filter((category) => category.parentId === parent.id) : categories.filter((category) => category.parentId == null);
 
   return (
     <div className="mx-auto max-w-5xl space-y-12 py-4">
@@ -81,29 +92,31 @@ export function FindPage() {
       </header>
 
       <section>
-        <div className="mb-4 flex items-center gap-2">
-          <h2 className="text-lg font-bold">ジャンルから探す</h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">{parent ? parent.name + " の子カテゴリ" : "ジャンルから探す"}</h2>
+          {parent && <div className="flex flex-wrap gap-2">
+            <Link className="btn" to="/find">親カテゴリ一覧へ戻る</Link>
+            <Link className="btn" to={`/parts?categoryId=${parent.id}`}>このジャンルの全ての部品</Link>
+          </div>}
         </div>
+        {visibleCategories.length === 0 && <p className="text-sm text-slate-500">カテゴリがありません。</p>}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {categories.filter((category) => category.parentId == null).map((category) => (
-            <div key={category.id} className="rounded-xl border border-slate-200 bg-white p-3">
-            <Link
-              to={`/parts?categoryId=${category.id}`}
-              className="group flex flex-col items-center justify-center rounded-lg p-3 transition-all hover:bg-app-soft"
-            >
-              <span className="font-semibold text-slate-900">{category.name}</span>
-              <span className="mt-1 text-xs text-slate-500">{category.partCount || 0} 点の在庫</span>
-            </Link>
-            {categories.filter((child) => child.parentId === category.id).map((child) => (
-              <Link key={child.id} to={`/parts?categoryId=${child.id}`} className="flex justify-between gap-1 rounded border border-slate-200 px-2 py-2 mt-1 text-xs hover:border-app-link">
-                <span>{child.name}</span><span className="text-slate-500">{child.partCount ?? 0} 件</span>
+          {visibleCategories.map((category) => {
+            const hasChildren = !parent && categories.some((child) => child.parentId === category.id);
+            return (
+              <Link key={category.id}
+                to={hasChildren ? `/find?parentId=${category.id}` : `/parts?categoryId=${category.id}`}
+                className="group flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-6 text-center transition-all hover:border-app-link hover:shadow-md">
+                <span className="font-semibold text-slate-900">{category.name}</span>
+                <span className="mt-1 text-xs text-slate-500">{category.partCount ?? 0} 点の在庫</span>
+                {hasChildren && <span className="mt-1 text-xs text-app-link">子カテゴリを見る →</span>}
               </Link>
-            ))}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
+      {!parent && (
       <section>
         <div className="mb-4 flex items-center gap-2">
           <h2 className="text-lg font-bold">電気的特性から探す</h2>
@@ -204,6 +217,7 @@ export function FindPage() {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

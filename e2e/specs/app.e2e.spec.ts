@@ -259,3 +259,33 @@ test("list deletion archives and permanently deletes through browser JSON reques
   expect(deleted.ok(), await deleted.text()).toBeTruthy();
   expect((await request.get("/api/parts/" + item.id)).status()).toBe(404);
 });
+
+test("genre cards drill down to child categories and preserve browser navigation", async ({ page, request }) => {
+  const createCategory = async (name: string, parentId?: number) => {
+    const response = await request.post("/api/categories", { data: { name, parentId } });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return (await response.json()).data as { id: number; name: string };
+  };
+  const parent = await createCategory(uniq());
+  const child = await createCategory(uniq(), parent.id);
+  const standalone = await createCategory(uniq());
+  const part = await seedPart(request, uniq(), {categoryId: child.id});
+  await page.goto("/find");
+  await expect(page.getByRole("heading",{name:"ジャンルから探す"})).toBeVisible();
+  await expect(page.getByRole("link",{name:new RegExp(child.name)})).toHaveCount(0);
+  await page.getByRole("link",{name:new RegExp(parent.name)}).click();
+  await expect(page).toHaveURL(new RegExp("/find\\?parentId=" + parent.id + "$"));
+  await expect(page.getByRole("heading",{name:parent.name + " の子カテゴリ"})).toBeVisible();
+  await expect(page.getByRole("link",{name:new RegExp(standalone.name)})).toHaveCount(0);
+  await expect(page.getByRole("link",{name:"このジャンルの全ての部品"})).toHaveAttribute("href","/parts?categoryId=" + parent.id);
+  await page.reload();
+  await page.getByRole("link",{name:new RegExp(child.name)}).click();
+  await expect(page).toHaveURL(new RegExp("/parts\\?categoryId=" + child.id));
+  await expect(page.getByRole("link",{name:part.modelNumber,exact:true}).first()).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading",{name:parent.name + " の子カテゴリ"})).toBeVisible();
+  await page.getByRole("link",{name:"親カテゴリ一覧へ戻る"}).click();
+  await expect(page.getByRole("heading",{name:"電気的特性から探す"})).toBeVisible();
+  await page.getByRole("link",{name:new RegExp(standalone.name)}).click();
+  await expect(page).toHaveURL(new RegExp("/parts\\?categoryId=" + standalone.id));
+});
