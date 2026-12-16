@@ -156,7 +156,8 @@ function fetchAndCache<TBody>(key: string, path: string, init: RequestInit): Pro
 async function requestBody<TBody>(path: string, init: RequestInit = {}): Promise<TBody> {
   const method = init.method?.toUpperCase() ?? "GET";
   const headers = new Headers(init.headers);
-  if (init.body) headers.set("content-type", "application/json");
+  // Workers can expose an empty mutation body as a stream. Always declare JSON for writes.
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method) || init.body) headers.set("content-type", "application/json");
   const fetchInit = { ...init, headers };
 
   if (method !== "GET") {

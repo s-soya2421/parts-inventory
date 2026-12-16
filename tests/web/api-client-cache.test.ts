@@ -112,3 +112,24 @@ describe("hierarchy category count cache", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("bodyless DELETE compatibility", () => {
+  const cases: Array<[string, () => Promise<unknown>]> = [
+    ["/api/parts/123", () => apiClient.deletePart(123)],
+    ["/api/parts/123/permanent", () => apiClient.permanentlyDeletePart(123)],
+    ["/api/categories/123", () => apiClient.deleteCategory(123)],
+    ["/api/locations/123", () => apiClient.deleteLocation(123)],
+    ["/api/tags/123", () => apiClient.deleteTag(123)],
+    ["/api/projects/123", () => apiClient.deleteProject(123)],
+    ["/api/statuses/123", () => apiClient.deleteStatus(123)],
+  ];
+  it.each(cases)("%s declares JSON even without a payload", async (url, invoke) => {
+    fetchMock.mockResolvedValue(jsonResponse({ok:true}));
+    await invoke();
+    const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(path).toBe(url);
+    expect(init.method).toBe("DELETE");
+    expect(init.body).toBeUndefined();
+    expect(new Headers(init.headers).get("content-type")).toBe("application/json");
+  });
+});

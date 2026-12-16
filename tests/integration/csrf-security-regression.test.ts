@@ -89,3 +89,15 @@ describe("CSRF and request smuggling regression matrix", () => {
     expect(response.status).toBe(403);
   });
 });
+
+it("accepts same-origin JSON DELETE with an empty stream and rejects cross-origin DELETE", async () => {
+  const created = await client.request("/api/categories", {
+    method: "POST", body: JSON.stringify({name:"Delete compatibility"}),
+  });
+  const path = "/api/categories/" + created.body.data.id;
+  const headers = {"content-type":"application/json","sec-fetch-site":"same-origin",origin:"http://localhost"};
+  const blocked = await client.raw(path, {method:"DELETE",headers:{...headers,origin:"https://evil.example"},body:new Uint8Array(0)});
+  expect(blocked.status).toBe(403);
+  const deleted = await client.raw(path, {method:"DELETE",headers,body:new Uint8Array(0)});
+  expect(deleted.status).toBe(200);
+});
