@@ -154,6 +154,9 @@ describeApi("API integration tests", () => {
     expect(restore.response.status).toBe(200);
     expect(restore.body.data.ok).toBe(true);
 
+    const rearchive = await request(`/api/parts/${created.body.data.id}`, { method: "DELETE" });
+    expect(rearchive.response.status).toBe(200);
+
     const permanentDelete = await request(`/api/parts/${created.body.data.id}/permanent`, {
       method: "DELETE",
     });

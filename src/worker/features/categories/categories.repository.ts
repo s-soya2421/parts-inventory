@@ -77,7 +77,7 @@ export class CategoriesRepository {
     if (!current) throw new AppError("CATEGORY_NOT_FOUND", "Category not found.", 404);
     const parentId = input.parentId === undefined ? current.parentId ?? null : input.parentId;
     await this.validateParent(parentId, id);
-    const slug = input.slug ?? (input.name === current.name ? current.slug : this.generatedSlug(input.name, parentId));
+    const slug = input.slug ?? (input.name === current.name && parentId === (current.parentId ?? null) ? current.slug : this.generatedSlug(input.name, parentId));
     const row = await this.writeCategory(this.db
       .prepare("UPDATE categories SET name = ?, slug = ?, parent_id = CASE WHEN ? = 1 THEN ? ELSE parent_id END, updated_at = datetime('now') WHERE id = ? RETURNING *")
       .bind(input.name, slug, input.parentId === undefined ? 0 : 1, parentId, id));

@@ -64,7 +64,9 @@ describe("hierarchy and deletion safety", () => {
       client.db.prepare("UPDATE categories SET parent_id = ? WHERE id = ?").bind(c, d).run(),
     ]);
     expect(race.filter((x) => x.status === "fulfilled")).toHaveLength(1);
-    const moved = await client.request(`/api/categories/${childA.body.data.id}`, { method: "PUT", body: JSON.stringify({ name: "Shared", parentId: b }) });
+    const conflict = await client.request(`/api/categories/${childA.body.data.id}`, { method: "PUT", body: JSON.stringify({ name: "Shared", parentId: b }) });
+    expect(conflict.response.status).toBe(409);
+    const moved = await client.request(`/api/categories/${childA.body.data.id}`, { method: "PUT", body: JSON.stringify({ name: "Moved child", parentId: b }) });
     expect(moved.response.status).toBe(200);
     expect(moved.body.data.parentId).toBe(b);
   });
