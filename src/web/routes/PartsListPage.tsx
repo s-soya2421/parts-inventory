@@ -7,6 +7,7 @@ import { Skeleton } from "../components/ui/Skeleton";
 import { apiClient, type BulkUpdatePartsInput } from "../lib/api-client";
 import { getColumnOrderScope, getStoredColumnOrder, getStoredHiddenColumns, hasStoredHiddenColumns, removeStoredColumnOrder, setStoredColumnOrder, setStoredHiddenColumns } from "../lib/column-order-storage";
 import { formatCategoryPath, formatDate, formatPrice } from "../lib/format";
+import { resolveSpecColumnValue } from "../lib/spec-column-value";
 import { clampPartsPage, clearMixedCategorySpecFilters, clearSearchParamValues, toggleSearchParamValue } from "../lib/url-filters";
 
 type SortDirection = "asc" | "desc";
@@ -693,18 +694,12 @@ export function PartsListPage() {
         return {
           key: mixedCategory ? `mixed_attr_${ad.id}` : `attr_${ad.key}`,
           label: header.label,
-          sortable: !mixedCategory,
+          sortable: true,
           type: ad.dataType === "number" ? "number" : "string",
           width: "w-32",
           visibleOnMobile: false,
-          render: (part) => {
-            const val = part.attributeValues?.find((v) => v.attributeDefinitionId === ad.id);
-            return val?.displayValue || "-";
-          },
-          sortValue: (part) => {
-            const val = part.attributeValues?.find((v) => v.attributeDefinitionId === ad.id);
-            return ad.dataType === "number" ? val?.valueNumber : val?.valueText;
-          },
+          render: (part) => resolveSpecColumnValue(part, ad, mixedCategory)?.display ?? "-",
+          sortValue: (part) => resolveSpecColumnValue(part, ad, mixedCategory)?.sort,
         };
       }
 
@@ -752,6 +747,11 @@ export function PartsListPage() {
       const left = column.sortValue(a);
       const right = column.sortValue(b);
       let result = 0;
+      // Keep genuinely missing specification values last in either direction.
+      if (/^(?:mixed_)?attr_/.test(column.key)) {
+        const missing = (v: unknown) => v == null || v === "";
+        if (missing(left) || missing(right)) return Number(missing(left)) - Number(missing(right));
+      }
 
       if (column.type === "number") {
         result = Number(left ?? 0) - Number(right ?? 0);
@@ -818,7 +818,7 @@ export function PartsListPage() {
     else next.delete(key);
     if (key === "categoryId") {
       next.delete("attrs");
-      if (next.get("sort")?.startsWith("attr_")) { next.delete("sort"); next.delete("direction"); }
+      if (/^(?:mixed_)?attr_/.test(next.get("sort") ?? "")) { next.delete("sort"); next.delete("direction"); }
     }
     next.delete("page");
     setSearchParams(next);

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttributeDefinition, CategoryListHeader, PartSummary } from "../../src/shared/types";
@@ -144,4 +144,32 @@ it("keeps default columns for an unconfigured parent without inheriting child he
   await screen.findByRole("columnheader", { name: /メーカー/ });
   expect(screen.queryByRole("columnheader", { name: /子専用仕様/ })).toBeNull();
   expect(apiClient.listCategoryHeaders).not.toHaveBeenCalledWith(2);
+});
+
+it("shows parent and child specification values and toggles mixed-category sorting", async () => {
+  const base = { sortOrder: 0, createdAt: "", updatedAt: "" };
+  vi.mocked(apiClient.listCategories).mockResolvedValue([
+    {...base,id:1,name:"抵抗",slug:"resistor"},
+    {...base,id:2,parentId:1,name:"表面実装抵抗",slug:"smd"},
+  ]);
+  vi.mocked(apiClient.listCategoryHeaders).mockResolvedValue([builtinHeader(1,"型番"),specHeader(1,11,"パッケージ")]);
+  const rows: PartSummary[] = [
+    {...part(1),attributeValues:[{id:1,partId:1,attributeDefinitionId:11,key:"spec_11",label:"パッケージ",valueText:"1206",displayValue:"1206"}]},
+    {...part(2),categoryId:2,attributeValues:[{id:2,partId:2,attributeDefinitionId:22,key:"spec_11",label:"パッケージ",valueText:"0603",displayValue:"0603"}]},
+    {...part(3),attributes:[{key:"spec_11",value:"0805"}]},
+    part(4),
+  ];
+  vi.mocked(apiClient.listParts).mockResolvedValue({items:rows,total:4,page:1,pageSize:50});
+  mount("/parts?categoryId=1");
+  const heading = await screen.findByRole("columnheader",{name:/パッケージ/});
+  const order = () => within(screen.getByRole("table")).getAllByRole("link",{name:/^Part-/}).map(el=>el.textContent);
+  const table = within(screen.getByRole("table"));
+  expect(table.getByText("0603")).toBeTruthy();
+  expect(table.getByText("0805")).toBeTruthy();
+  fireEvent.click(within(heading).getByRole("button"));
+  await waitFor(()=>expect(order()).toEqual(["Part-2","Part-3","Part-1","Part-4"]));
+  fireEvent.click(within(screen.getByRole("columnheader",{name:/パッケージ/})).getByRole("button"));
+  await waitFor(()=>expect(order()).toEqual(["Part-1","Part-3","Part-2","Part-4"]));
+  fireEvent.click(within(screen.getByRole("columnheader",{name:/パッケージ/})).getByRole("button"));
+  await waitFor(()=>expect(order()).toEqual(["Part-1","Part-2","Part-3","Part-4"]));
 });
