@@ -1,6 +1,6 @@
 # 独立3D倉庫検索
 - 認証済みの同一サイトで /labs/warehouse-3d/index.html を直接開く。Flag有効時のみ通常メニューの「3D倉庫（β）」から通常のアンカーリンクで遷移する。Reactルートへの登録なし。
-- Vite public/ の静的アセットとして配信する。既存のWorker認証・CSPを通る。Workerの配信入口と型定義にのみFeature Flagを追加し、通常のReact・DB・API・依存関係・Wrangler設定は変更しない。
+- Vite public/ の静的アセットとして配信する。既存のWorker認証・CSPを通る。Workerの配信入口と型定義にのみFeature Flagを追加し、DB・依存関係は変更しない。
 - 手動読み込みで既存GET /api/partsのみ、200件×最大5ページ。メモ・価格等は保持せず、実験用データのみメモリに保存。外部送信・書き込み・ポーリングなし。20秒で中断。取得済み最大1000件の範囲を検索。
 - 保管場所・ケースから仮想棚を作る。実測座標なし。区画ごとに最大18ケース。回転・俯角・拡大、検索一致のハイライト、箱選択、通常詳細へのリンク。
 - 完全撤去はPR単位のRevert、または実験ディレクトリ・専用テスト・ドキュメントとWorkerのFlag接点を削除して再ビルド。DB移行不要。
@@ -13,9 +13,9 @@
 
 - 追加設定: FOV 55–100度、視点感度0.4–2倍、FPS上限なし（画面の更新頻度まで）、実描画FPS表示（静止時は省電力で0 FPSになる）。選択ケース前への移動も可能。
 
-## Feature Flag（管理者用・デフォルトOFF）
+## Feature Flag（管理者用・本番設定ON、未設定時OFF）
 - Workerの環境変数/secret `WAREHOUSE_3D_ENABLED` が文字列 `true` の場合のみ、認証済み利用者に `/labs/warehouse-3d/` 配下のアセットを配信する。未設定・false・その他の値は404。クエリやブラウザ設定では有効化できない。
-- Cloudflare Dashboardの対象Worker → Settings → Variables and Secretsで設定。各環境で個別に設定し、変更を反映する。Wrangler設定に固定値は追加していない。例えばsecretとして管理する場合は対象Worker・環境を確認したうえで `pnpm exec wrangler secret put WAREHOUSE_3D_ENABLED` にtrueを入力する。停止時はfalseに更新する。通常のDB migrationを実行する必要はない。
+- 本番の設定は `wrangler.toml` の `[vars]` にある `WAREHOUSE_3D_ENABLED = "true"` をソース管理する。停止時は `"false"` に変更して既存の承認・デプロイ手順で反映する。未設定時のサーバー判定は引き続きOFF。別途同名のsecretやダッシュボード設定がある場合は管理者が競合を確認する。独立プレビューは本番設定を読み込まないため、この変更では有効化しない。DB migration不要。
 - OFFは新規アクセス・再読み込み・アセット取得を拒否する。すでにロードしたタブのJSやメモリ上のデータを遠隔消去する仕組みではなく、既存のGET APIやBasic認証自体は変更しない。停止時は開いている実験タブを閉じてもらう。
 - `run_worker_first = true` を維持し、実機プレビューでOFF/ON/未認証・各アセット・通常在庫画面の動作を確認する。回帰テストは `tests/integration/warehouse-flag.test.ts`。
 

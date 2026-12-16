@@ -12,3 +12,7 @@ run_worker_first = true
 binding = "DB"
 database_name = "db-parts"
 database_id = "d60b99ec-c57d-40a4-9646-4e59d6958e23"
+
+[vars]
+# Experimental warehouse UI; set to "false" and redeploy to disable.
+WAREHOUSE_3D_ENABLED = "true"
