@@ -65,6 +65,9 @@ export const errorHandler: ErrorHandler<Env> = (error, c) => {
   }
 
   logServerError(error, c);
+  if (/FOREIGN KEY constraint failed/i.test(error.message)) {
+    return c.json({ error: { code: "FK_CONSTRAINT", message: "関連データの制約により操作できません。関連付けを確認してください。" } }, 409);
+  }
   return c.json(
     { error: { code: "INTERNAL_SERVER_ERROR", message: "Unexpected server error." } },
     500,

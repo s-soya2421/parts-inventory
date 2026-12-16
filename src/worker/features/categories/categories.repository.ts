@@ -46,13 +46,28 @@ export class CategoriesRepository {
     }
   }
 
+  private generatedSlug(name: string, parentId: number | null): string {
+    return parentId === null ? slugify(name) : `parent-${parentId}-${slugify(name)}`;
+  }
+
+  private async writeCategory(statement: D1PreparedStatement): Promise<DbCategoryRow | null> {
+    try {
+      return await statement.first<DbCategoryRow>();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("INVALID_CATEGORY_PARENT")) throw new AppError("INVALID_CATEGORY_PARENT", "親カテゴリには最上位のカテゴリを指定してください。", 400);
+      if (message.includes("CATEGORY_HAS_CHILDREN")) throw new AppError("CATEGORY_HAS_CHILDREN", "子カテゴリがあるカテゴリは移動できません。", 409);
+      if (/UNIQUE constraint failed: categories\.slug/i.test(message)) throw new AppError("CATEGORY_SLUG_CONFLICT", "同じ識別子のカテゴリが存在します。カテゴリ名を変更してください。", 409);
+      throw error;
+    }
+  }
+
   async create(input: CategoryWriteInput): Promise<Category> {
     await this.validateParent(input.parentId ?? null);
-    const slug = input.slug ?? slugify(input.name);
-    const row = await this.db
+    const slug = input.slug ?? this.generatedSlug(input.name, input.parentId ?? null);
+    const row = await this.writeCategory(this.db
       .prepare("INSERT INTO categories (name, slug, parent_id) VALUES (?, ?, ?) RETURNING *")
-      .bind(input.name, slug, input.parentId ?? null)
-      .first<DbCategoryRow>();
+      .bind(input.name, slug, input.parentId ?? null));
     if (!row) throw new AppError("CATEGORY_CREATE_FAILED", "Failed to create category.", 500);
     return mapCategory(row);
   }
@@ -62,11 +77,10 @@ export class CategoriesRepository {
     if (!current) throw new AppError("CATEGORY_NOT_FOUND", "Category not found.", 404);
     const parentId = input.parentId === undefined ? current.parentId ?? null : input.parentId;
     await this.validateParent(parentId, id);
-    const slug = input.slug ?? (input.name === current.name ? current.slug : slugify(input.name));
-    const row = await this.db
-      .prepare("UPDATE categories SET name = ?, slug = ?, parent_id = ?, updated_at = datetime('now') WHERE id = ? RETURNING *")
-      .bind(input.name, slug, parentId, id)
-      .first<DbCategoryRow>();
+    const slug = input.slug ?? (input.name === current.name ? current.slug : this.generatedSlug(input.name, parentId));
+    const row = await this.writeCategory(this.db
+      .prepare("UPDATE categories SET name = ?, slug = ?, parent_id = CASE WHEN ? = 1 THEN ? ELSE parent_id END, updated_at = datetime('now') WHERE id = ? RETURNING *")
+      .bind(input.name, slug, input.parentId === undefined ? 0 : 1, parentId, id));
     if (!row) throw new AppError("CATEGORY_NOT_FOUND", "Category not found.", 404);
     return mapCategory(row);
   }
@@ -82,8 +96,15 @@ export class CategoriesRepository {
       throw new AppError("CATEGORY_IN_USE", "Category is used by one or more parts.", 409);
     }
 
-    const result = await this.db.prepare("DELETE FROM categories WHERE id = ?").bind(id).run();
-    if (result.meta.changes === 0) throw new AppError("CATEGORY_NOT_FOUND", "Category not found.", 404);
+    try {
+      const result = await this.db.prepare("DELETE FROM categories WHERE id = ?").bind(id).run();
+      if (result.meta.changes === 0) throw new AppError("CATEGORY_NOT_FOUND", "Category not found.", 404);
+    } catch (error) {
+      if (error instanceof Error && /FOREIGN KEY constraint failed/i.test(error.message)) {
+        throw new AppError("CATEGORY_IN_USE", "関連する部品または子カテゴリがあるため削除できません。", 409);
+      }
+      throw error;
+    }
   }
 
   async listAttributeDefinitions(categoryId: number): Promise<AttributeDefinition[]> {

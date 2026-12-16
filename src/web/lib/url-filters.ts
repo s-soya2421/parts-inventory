@@ -14,3 +14,14 @@ export function clearSearchParamValues(params: URLSearchParams, key: string): UR
   next.delete(key);
   return next;
 }
+
+// Clamp to the server's actual page count after deletion, preserving all filters.
+export function clampPartsPage(params: URLSearchParams, total: number, pageSize: number): URLSearchParams | null {
+  const requested = Number(params.get("page") ?? "1");
+  const last = Math.max(1, Math.ceil(total / pageSize));
+  if (requested <= last) return null;
+  const next = new URLSearchParams(params);
+  if (last === 1) next.delete("page");
+  else next.set("page", String(last));
+  return next;
+}

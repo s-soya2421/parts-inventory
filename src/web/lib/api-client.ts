@@ -124,9 +124,10 @@ function fetchAndCache<TBody>(key: string, path: string, init: RequestInit): Pro
   })();
 
   inflight.set(key, record);
-  void record.promise.finally(() => {
+  const cleanup = () => {
     if (inflight.get(key) === record) inflight.delete(key);
-  });
+  };
+  void record.promise.then(cleanup, cleanup);
   return record.promise as Promise<TBody>;
 }
 
@@ -151,7 +152,10 @@ async function requestBody<TBody>(path: string, init: RequestInit = {}): Promise
     // Parts summaries embed category/tag/location names, so any related mutation
     // (categories, tags, locations, import, …) can leave the parts list stale.
     if (segment !== "parts") invalidateCache("/api/parts");
-    if (segment === "parts" || segment === "import") invalidateCache("/api/categories");
+    if (segment === "parts" || segment === "import") {
+      invalidateCache("/api/categories");
+      invalidateCache("/api/projects");
+    }
     return body as TBody;
   }
 
