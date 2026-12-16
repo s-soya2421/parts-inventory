@@ -15,7 +15,7 @@ export class CategoriesRepository {
           SUM(CASE WHEN p.stock_quantity = 0 AND p.archived_at IS NULL THEN 1 ELSE 0 END) AS out_of_stock_count,
           SUM(CASE WHEN p.stock_quantity <= p.low_stock_threshold AND p.low_stock_threshold > 0 AND p.archived_at IS NULL THEN 1 ELSE 0 END) AS low_stock_count
          FROM categories c
-         LEFT JOIN parts p ON p.category_id = c.id AND p.archived_at IS NULL
+         LEFT JOIN parts p ON (p.category_id = c.id OR p.category_id IN (SELECT child.id FROM categories child WHERE child.parent_id = c.id)) AND p.archived_at IS NULL
          GROUP BY c.id
          ORDER BY c.sort_order, c.name COLLATE NOCASE`,
       )
@@ -33,27 +33,47 @@ export class CategoriesRepository {
     return row ? mapCategory(row) : null;
   }
 
+  private async validateParent(parentId: number | null, id?: number): Promise<void> {
+    if (parentId === null) return;
+    if (parentId === id) throw new AppError("INVALID_CATEGORY_PARENT", "自身を親カテゴリにはできません。", 400);
+    const parent = await this.findById(parentId);
+    if (!parent || parent.parentId != null) {
+      throw new AppError("INVALID_CATEGORY_PARENT", "親カテゴリには最上位のカテゴリを指定してください。", 400);
+    }
+    if (id !== undefined) {
+      const child = await this.db.prepare("SELECT id FROM categories WHERE parent_id = ? LIMIT 1").bind(id).first();
+      if (child) throw new AppError("CATEGORY_HAS_CHILDREN", "子カテゴリがあるカテゴリは移動できません。", 409);
+    }
+  }
+
   async create(input: CategoryWriteInput): Promise<Category> {
+    await this.validateParent(input.parentId ?? null);
     const slug = input.slug ?? slugify(input.name);
     const row = await this.db
-      .prepare("INSERT INTO categories (name, slug) VALUES (?, ?) RETURNING *")
-      .bind(input.name, slug)
+      .prepare("INSERT INTO categories (name, slug, parent_id) VALUES (?, ?, ?) RETURNING *")
+      .bind(input.name, slug, input.parentId ?? null)
       .first<DbCategoryRow>();
     if (!row) throw new AppError("CATEGORY_CREATE_FAILED", "Failed to create category.", 500);
     return mapCategory(row);
   }
 
   async update(id: number, input: CategoryWriteInput): Promise<Category> {
-    const slug = input.slug ?? slugify(input.name);
+    const current = await this.findById(id);
+    if (!current) throw new AppError("CATEGORY_NOT_FOUND", "Category not found.", 404);
+    const parentId = input.parentId === undefined ? current.parentId ?? null : input.parentId;
+    await this.validateParent(parentId, id);
+    const slug = input.slug ?? (input.name === current.name ? current.slug : slugify(input.name));
     const row = await this.db
-      .prepare("UPDATE categories SET name = ?, slug = ?, updated_at = datetime('now') WHERE id = ? RETURNING *")
-      .bind(input.name, slug, id)
+      .prepare("UPDATE categories SET name = ?, slug = ?, parent_id = ?, updated_at = datetime('now') WHERE id = ? RETURNING *")
+      .bind(input.name, slug, parentId, id)
       .first<DbCategoryRow>();
     if (!row) throw new AppError("CATEGORY_NOT_FOUND", "Category not found.", 404);
     return mapCategory(row);
   }
 
   async delete(id: number): Promise<void> {
+    const child = await this.db.prepare("SELECT id FROM categories WHERE parent_id = ? LIMIT 1").bind(id).first();
+    if (child) throw new AppError("CATEGORY_HAS_CHILDREN", "子カテゴリを移動または削除してから親カテゴリを削除してください。", 409);
     const usage = await this.db
       .prepare("SELECT COUNT(*) AS cnt FROM parts WHERE category_id = ?")
       .bind(id)

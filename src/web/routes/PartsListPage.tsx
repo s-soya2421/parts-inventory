@@ -788,8 +788,18 @@ export function PartsListPage() {
 
   async function archivePart(part: PartSummary) {
     if (!confirm(`${part.modelNumber} をアーカイブしますか？`)) return;
-    await apiClient.deletePart(part.id);
-    setParts((current) => current.filter((item) => item.id !== part.id));
+    setError("");
+    try {
+      await apiClient.deletePart(part.id);
+      setParts((current) => current.filter((item) => item.id !== part.id));
+      setTotalCount((current) => Math.max(0, current - 1));
+      setRecentParts((current) => current.filter((item) => item.id !== part.id));
+      setSelectedIds((current) => new Set([...current].filter((id) => id !== part.id)));
+      apiClient.getPartsStats(searchParams).then(setStats).catch(() => setStats(null));
+      apiClient.listCategories().then(setCategories).catch(() => {});
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "削除に失敗しました。");
+    }
   }
 
   async function restorePart(part: PartSummary) {
@@ -807,8 +817,17 @@ export function PartsListPage() {
 
   async function permanentlyDeletePart(part: PartSummary) {
     if (!confirm(`${part.modelNumber} を完全に削除しますか？この操作は元に戻せません。`)) return;
-    await apiClient.permanentlyDeletePart(part.id);
-    setParts((current) => current.filter((item) => item.id !== part.id));
+    setError("");
+    try {
+      await apiClient.permanentlyDeletePart(part.id);
+      setParts((current) => current.filter((item) => item.id !== part.id));
+      setTotalCount((current) => Math.max(0, current - 1));
+      setRecentParts((current) => current.filter((item) => item.id !== part.id));
+      setSelectedIds((current) => new Set([...current].filter((id) => id !== part.id)));
+      apiClient.getPartsStats(searchParams).then(setStats).catch(() => setStats(null));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "完全削除に失敗しました。");
+    }
   }
 
   function duplicatePart(part: PartSummary) {
@@ -960,7 +979,7 @@ export function PartsListPage() {
             <input className="h-8 min-w-[220px] rounded border border-slate-300 px-2 text-xs sm:min-w-[260px]" placeholder="型番・メーカー・メモ・属性を検索" value={searchParams.get("q") ?? ""} onChange={(event) => updateFilter("q", event.target.value)} />
             <select className="h-8 rounded border border-slate-300 px-2 text-xs" value={searchParams.get("categoryId") ?? ""} onChange={(event) => updateFilter("categoryId", event.target.value)}>
               <option value="">全カテゴリ</option>
-              {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+              {categories.map((category) => <option key={category.id} value={category.id}>{category.parentId == null ? category.name : `${categories.find((c) => c.id === category.parentId)?.name ?? ""} / ${category.name}`}</option>)}
             </select>
             <select className="h-8 rounded border border-slate-300 px-2 text-xs" value={selectedStatusId} onChange={(event) => updateFilter("statusId", event.target.value)}>
               <option value="">全ステータス</option>

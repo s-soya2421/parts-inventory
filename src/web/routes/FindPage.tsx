@@ -85,15 +85,21 @@ export function FindPage() {
           <h2 className="text-lg font-bold">ジャンルから探す</h2>
         </div>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {categories.map((category) => (
+          {categories.filter((category) => category.parentId == null).map((category) => (
+            <div key={category.id} className="rounded-xl border border-slate-200 bg-white p-3">
             <Link
-              key={category.id}
               to={`/parts?categoryId=${category.id}`}
-              className="group flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-6 transition-all hover:border-app-link hover:shadow-md"
+              className="group flex flex-col items-center justify-center rounded-lg p-3 transition-all hover:bg-app-soft"
             >
               <span className="font-semibold text-slate-900">{category.name}</span>
               <span className="mt-1 text-xs text-slate-500">{category.partCount || 0} 点の在庫</span>
             </Link>
+            {categories.filter((child) => child.parentId === category.id).map((child) => (
+              <Link key={child.id} to={`/parts?categoryId=${child.id}`} className="flex justify-between gap-1 rounded border border-slate-200 px-2 py-2 mt-1 text-xs hover:border-app-link">
+                <span>{child.name}</span><span className="text-slate-500">{child.partCount ?? 0} 件</span>
+              </Link>
+            ))}
+            </div>
           ))}
         </div>
       </section>

@@ -3,6 +3,7 @@ import { z } from "zod";
 export const categoryWriteSchema = z.object({
   name: z.string().trim().min(1),
   slug: z.string().trim().min(1).optional(),
+  parentId: z.number().int().positive().nullable().optional(),
 });
 
 export const attributeDefinitionSchema = z.object({

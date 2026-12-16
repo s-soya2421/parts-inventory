@@ -82,12 +82,12 @@ export class PartsRepository {
     }
 
     if (filters.categoryId) {
-      conditions.push("p.category_id = ?");
-      params.push(filters.categoryId);
+      conditions.push("(p.category_id = ? OR p.category_id IN (SELECT id FROM categories WHERE parent_id = ?))");
+      params.push(filters.categoryId, filters.categoryId);
     }
     if (filters.categorySlug) {
-      conditions.push("c.slug = ?");
-      params.push(filters.categorySlug);
+      conditions.push("(c.slug = ? OR c.parent_id IN (SELECT id FROM categories WHERE slug = ?))");
+      params.push(filters.categorySlug, filters.categorySlug);
     }
     if (filters.caseNumber) {
       conditions.push("p.case_number = ?");
@@ -561,8 +561,22 @@ export class PartsRepository {
   }
 
   async delete(id: number): Promise<void> {
-    const result = await this.db.prepare("DELETE FROM parts WHERE id = ?").bind(id).run();
-    if (result.meta.changes === 0) throw new AppError("PART_NOT_FOUND", "Part not found.", 404);
+    // Permanent deletion already cascades these relations in the current schema.
+    // Explicitly remove known dependants in one atomic batch for older D1 schemas.
+    try {
+      const results = await this.db.batch([
+        ...["part_attribute_values", "part_attributes", "part_tags", "stock_movements", "part_alternatives", "project_parts"].map((table) =>
+          this.db.prepare(`DELETE FROM ${table} WHERE part_id = ?`).bind(id),
+        ),
+        this.db.prepare("DELETE FROM parts WHERE id = ?").bind(id),
+      ]);
+      if (results[results.length - 1].meta.changes === 0) throw new AppError("PART_NOT_FOUND", "Part not found.", 404);
+    } catch (error) {
+      if (error instanceof Error && /FOREIGN KEY constraint failed/i.test(error.message)) {
+        throw new AppError("PART_IN_USE", "関連データが残っているため完全削除できません。アーカイブは維持されます。", 409);
+      }
+      throw error;
+    }
   }
 
   async bulkDelete(ids: number[]): Promise<void> {
