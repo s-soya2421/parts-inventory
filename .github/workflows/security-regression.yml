@@ -24,6 +24,8 @@ jobs:
           cache: pnpm
       - name: Install immutable dependencies
         run: pnpm install --frozen-lockfile
+      - name: Preview config safety tests
+        run: node --test scripts/pr-preview.test.mjs
       - name: Lint
         run: pnpm lint
       - name: Web regression tests

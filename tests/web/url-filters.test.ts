@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearSearchParamValues, toggleSearchParamValue } from "../../src/web/lib/url-filters";
+import { clampPartsPage, clearSearchParamValues, toggleSearchParamValue } from "../../src/web/lib/url-filters";
 
 describe("url filters", () => {
   it("adds multiple tagId values without removing other filters", () => {
@@ -24,5 +24,21 @@ describe("url filters", () => {
 
     expect(next.getAll("tagId")).toEqual([]);
     expect(next.get("categoryId")).toBe("3");
+  });
+});
+
+describe("pagination after deletion", () => {
+  it("returns to the first page without losing filters", () => {
+    const params = new URLSearchParams("page=2&pageSize=50&categoryId=3&tagId=1&tagId=2");
+    const next = clampPartsPage(params, 50, 50)!;
+    expect(next.get("page")).toBeNull();
+    expect(next.get("categoryId")).toBe("3");
+    expect(next.getAll("tagId")).toEqual(["1", "2"]);
+    expect(params.get("page")).toBe("2");
+  });
+  it("keeps valid pages and clamps empty results", () => {
+    expect(clampPartsPage(new URLSearchParams("page=2"), 51, 50)).toBeNull();
+    expect(clampPartsPage(new URLSearchParams("page=3"), 0, 50)?.get("page")).toBeNull();
+    expect(clampPartsPage(new URLSearchParams("page=4"), 51, 50)?.get("page")).toBe("2");
   });
 });

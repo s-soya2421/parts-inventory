@@ -47,7 +47,7 @@ Workerの疎通確認。
 Query:
 
 - `q`: キーワード
-- `categoryId`: カテゴリID
+- `categoryId`: カテゴリID（親カテゴリは直接所属する部品と子カテゴリの部品を含む）
 - `categorySlug`: カテゴリslug
 - `tagId`: タグID。複数指定可能
 - `caseNumber`: ケース番号
@@ -131,7 +131,7 @@ Body:
 
 ### DELETE `/api/parts/:id/permanent`
 
-部品を物理削除する。
+アーカイブ済み部品を物理削除する。未アーカイブは `409 PART_NOT_ARCHIVED`、プロジェクトで使用中は `409 PART_IN_PROJECT`、その他の外部キー制約違反は `409 PART_IN_USE`。関連データを強制削除せずDBの制約に従う。
 
 ### POST `/api/parts/bulk/archive`
 
@@ -188,7 +188,7 @@ Body:
 
 ### DELETE `/api/categories/:id`
 
-カテゴリを削除する。部品が紐づくカテゴリは `409 CATEGORY_IN_USE` を返す。
+カテゴリを削除する。部品が紐づくカテゴリは `409 CATEGORY_IN_USE`、子カテゴリがある場合は `409 CATEGORY_HAS_CHILDREN` を返す。
 
 ### GET `/api/categories/:id/attributes`
 
@@ -318,3 +318,6 @@ Query:
 - `categorySlug`: 任意
 
 `excel` は `.xlsx` バイナリを返す。`pdf` はPDFバイナリを返す。PDFの日本語フォント埋め込みは未対応。
+
+### 親子カテゴリ
+POST/PUT は `parentId`（正整数または null）を受け付ける。PUT で省略した場合は現在の親を維持する。2階層のみ。新規子カテゴリの自動 slug は親IDで名前空間を分け、既存slugは名前・親カテゴリの変更がない限り維持する。重複slugは `409 CATEGORY_SLUG_CONFLICT`。親カテゴリの一覧では共通列と子の設定済み仕様列を表示する。

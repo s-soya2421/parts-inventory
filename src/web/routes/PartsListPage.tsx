@@ -5,7 +5,7 @@ import { Skeleton } from "../components/ui/Skeleton";
 import { apiClient, type BulkUpdatePartsInput } from "../lib/api-client";
 import { getColumnOrderScope, getStoredColumnOrder, getStoredHiddenColumns, hasStoredHiddenColumns, removeStoredColumnOrder, setStoredColumnOrder, setStoredHiddenColumns } from "../lib/column-order-storage";
 import { formatDate, formatPrice } from "../lib/format";
-import { clearSearchParamValues, toggleSearchParamValue } from "../lib/url-filters";
+import { clampPartsPage, clearSearchParamValues, toggleSearchParamValue } from "../lib/url-filters";
 
 type SortDirection = "asc" | "desc";
 type SortType = "string" | "number" | "date";
@@ -276,10 +276,14 @@ export function PartsListPage() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const sortState: SortState = {
+  const [mutationError, setMutationError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const mutationLock = useRef(false);
+  const [mixedCategory, setMixedCategory] = useState(false);
+  const sortState: SortState = useMemo(() => ({
     key: searchParams.get("sort") || null,
     direction: (searchParams.get("direction") as SortDirection) || null,
-  };
+  }), [searchParams]);
   const selectedCategoryId = searchParams.get("categoryId");
   const columnOrderScope = useMemo(() => getColumnOrderScope(selectedCategoryId), [selectedCategoryId]);
   const [columnOrder, setColumnOrder] = useState<ColumnKey[]>(() => dedupeKeys(getStoredColumnOrder(columnOrderScope) ?? []));
@@ -304,35 +308,47 @@ export function PartsListPage() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     setIsLoading(true);
     setError("");
     const next = new URLSearchParams(searchParams);
     if (!next.get("pageSize")) next.set("pageSize", localStorage.getItem("parts_page_size") ?? "50");
-
     const categoryId = next.get("categoryId");
-    const headerPromise = categoryId
-      ? apiClient.listCategoryHeaders(Number(categoryId))
-      : Promise.resolve([]);
-
-    Promise.all([apiClient.listParts(next), headerPromise])
-      .then(([partData, headerData]) => {
-        setParts(partData.items);
-        setTotalCount(partData.total);
-        setCustomHeaders(headerData);
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setIsLoading(false));
-
     const recentParams = new URLSearchParams(next);
     recentParams.set("sort", "updatedAt");
     recentParams.set("direction", "desc");
     recentParams.set("page", "1");
     recentParams.set("pageSize", "5");
-    apiClient.listParts(recentParams).then((data) => setRecentParts(data.items)).catch(() => setRecentParts([]));
 
-    // 総在庫価格(ベータ): 現在のフィルタ条件全体での集計（ページ単位ではない）
-    apiClient.getPartsStats(next).then(setStats).catch(() => setStats(null));
-  }, [searchParams]);
+    void (async () => {
+      try {
+        const [partData, categoryData] = await Promise.all([apiClient.listParts(next), apiClient.listCategories()]);
+        if (cancelled) return;
+        const clamped = clampPartsPage(next, partData.total, partData.pageSize);
+        if (clamped) {
+          setSearchParams(clamped, { replace: true });
+          return;
+        }
+        setParts(partData.items);
+        setTotalCount(partData.total);
+        setCategories(categoryData);
+        const children = categoryId ? categoryData.filter((c) => c.parentId === Number(categoryId)) : [];
+        const mixed = children.length > 0;
+        const ids = categoryId ? [Number(categoryId), ...children.map((c) => c.id)] : [];
+        const headerGroups = await Promise.all(ids.map((id) => apiClient.listCategoryHeaders(id)));
+        if (cancelled) return;
+        setMixedCategory(mixed);
+        setCustomHeaders(headerGroups.flat());
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "一覧の取得に失敗しました。");
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
+    apiClient.listParts(recentParams).then((data) => { if (!cancelled) setRecentParts(data.items); }).catch(() => { if (!cancelled) setRecentParts([]); });
+    apiClient.getPartsStats(next).then((data) => { if (!cancelled) setStats(data); }).catch(() => { if (!cancelled) setStats(null); });
+    return () => { cancelled = true; };
+  }, [searchParams, revision, setSearchParams]);
 
   useEffect(() => {
     setColumnOrder(dedupeKeys(getStoredColumnOrder(columnOrderScope) ?? []));
@@ -371,6 +387,39 @@ export function PartsListPage() {
     else if (sortState.direction === "asc") applySort(key, "desc");
     else applySort(null, null);
   }, [applySort, sortState]);
+
+  const runMutation = useCallback(async (action: () => Promise<unknown>, fallback: string) => {
+    if (mutationLock.current) return false;
+    mutationLock.current = true;
+    setMutationError("");
+    try {
+      await action();
+      setSelectedIds(new Set());
+      setRevision((current) => current + 1);
+      return true;
+    } catch (err) {
+      setMutationError(err instanceof Error ? err.message : fallback);
+      return false;
+    } finally {
+      mutationLock.current = false;
+    }
+  }, []);
+
+  const archivePart = useCallback(async (part: PartSummary) => {
+    if (!confirm(`${part.modelNumber} をアーカイブしますか？`)) return;
+    await runMutation(() => apiClient.deletePart(part.id), "削除に失敗しました。");
+  }, [runMutation]);
+  const restorePart = useCallback(async (part: PartSummary) => {
+    if (!confirm(`${part.modelNumber} を復元しますか？`)) return;
+    await runMutation(() => apiClient.restorePart(part.id), "復元に失敗しました。");
+  }, [runMutation]);
+  const permanentlyDeletePart = useCallback(async (part: PartSummary) => {
+    if (!confirm(`${part.modelNumber} を完全に削除しますか？この操作は元に戻せません。`)) return;
+    await runMutation(() => apiClient.permanentlyDeletePart(part.id), "完全削除に失敗しました。");
+  }, [runMutation]);
+  const duplicatePart = useCallback((part: PartSummary) => {
+    navigate(`/parts/new?duplicate=${part.id}`);
+  }, [navigate]);
 
   const columns = useMemo<ColumnDefinition[]>(() => {
     const defaultColumns: ColumnDefinition[] = [
@@ -623,7 +672,7 @@ export function PartsListPage() {
     }
 
     // Map custom headers to ColumnDefinitions
-    return customHeaders.filter((header) => header.fieldKey !== "archived").map((header) => {
+    const configured = customHeaders.filter((header) => header.fieldKey !== "archived" && (!mixedCategory || header.attributeDefinition != null)).map((header): ColumnDefinition => {
       if (header.fieldKey) {
         const found = defaultColumns.find((c) => c.key === header.fieldKey);
         if (found) return { ...found, label: header.label };
@@ -632,9 +681,9 @@ export function PartsListPage() {
       if (header.attributeDefinitionId && header.attributeDefinition) {
         const ad = header.attributeDefinition;
         return {
-          key: `attr_${ad.key}`,
-          label: header.label,
-          sortable: true,
+          key: mixedCategory ? `mixed_attr_${ad.id}` : `attr_${ad.key}`,
+          label: mixedCategory ? `${categories.find((c) => c.id === header.categoryId)?.name ?? ""} / ${header.label}` : header.label,
+          sortable: !mixedCategory,
           type: ad.dataType === "number" ? "number" : "string",
           width: "w-32",
           visibleOnMobile: false,
@@ -660,7 +709,10 @@ export function PartsListPage() {
         sortValue: () => "",
       };
     });
-  }, [customHeaders, sortByKey]);
+    if (mixedCategory) return [...defaultColumns, ...configured];
+    if (!configured.some((column) => column.key === "actions")) configured.push(defaultColumns.find((column) => column.key === "actions")!);
+    return configured;
+  }, [customHeaders, mixedCategory, categories, sortByKey, archivePart, restorePart, permanentlyDeletePart, duplicatePart]);
 
   const orderedColumns = useMemo(() => {
     const defaultKeys = dedupeKeys(columns.map((column) => column.key));
@@ -730,31 +782,12 @@ export function PartsListPage() {
   async function bulkArchive() {
     if (selectedIds.size === 0) return;
     if (!confirm(`選択された ${selectedIds.size} 件の部品をアーカイブしますか？`)) return;
-    try {
-      await apiClient.bulkArchiveParts([...selectedIds]);
-      const next = new URLSearchParams(searchParams);
-      const partData = await apiClient.listParts(next);
-      setParts(partData.items);
-      setTotalCount(partData.total);
-      setSelectedIds(new Set());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "一括アーカイブに失敗しました。");
-    }
+    await runMutation(() => apiClient.bulkArchiveParts([...selectedIds]), "一括アーカイブに失敗しました。");
   }
 
   async function bulkUpdate(data: BulkUpdatePartsInput) {
     if (selectedIds.size === 0) return;
-    try {
-      await apiClient.bulkUpdateParts([...selectedIds], data);
-      const next = new URLSearchParams(searchParams);
-      const partData = await apiClient.listParts(next);
-      setParts(partData.items);
-      setTotalCount(partData.total);
-      setSelectedIds(new Set());
-      setIsBulkEditing(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "一括編集に失敗しました。");
-    }
+    if (await runMutation(() => apiClient.bulkUpdateParts([...selectedIds], data), "一括編集に失敗しました。")) setIsBulkEditing(false);
   }
 
   const currentPage = Number(searchParams.get("page") ?? "1");
@@ -774,6 +807,10 @@ export function PartsListPage() {
     const next = new URLSearchParams(searchParams);
     if (value) next.set(key, value);
     else next.delete(key);
+    if (key === "categoryId") {
+      next.delete("attrs");
+      if (next.get("sort")?.startsWith("attr_")) { next.delete("sort"); next.delete("direction"); }
+    }
     next.delete("page");
     setSearchParams(next);
   }
@@ -784,35 +821,6 @@ export function PartsListPage() {
 
   function clearTagFilter() {
     setSearchParams(clearSearchParamValues(searchParams, "tagId"));
-  }
-
-  async function archivePart(part: PartSummary) {
-    if (!confirm(`${part.modelNumber} をアーカイブしますか？`)) return;
-    await apiClient.deletePart(part.id);
-    setParts((current) => current.filter((item) => item.id !== part.id));
-  }
-
-  async function restorePart(part: PartSummary) {
-    if (!confirm(`${part.modelNumber} を復元しますか？`)) return;
-    try {
-      await apiClient.restorePart(part.id);
-      const next = new URLSearchParams(searchParams);
-      const data = await apiClient.listParts(next);
-      setParts(data.items);
-      setTotalCount(data.total);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "復元に失敗しました。");
-    }
-  }
-
-  async function permanentlyDeletePart(part: PartSummary) {
-    if (!confirm(`${part.modelNumber} を完全に削除しますか？この操作は元に戻せません。`)) return;
-    await apiClient.permanentlyDeletePart(part.id);
-    setParts((current) => current.filter((item) => item.id !== part.id));
-  }
-
-  function duplicatePart(part: PartSummary) {
-    navigate(`/parts/new?duplicate=${part.id}`);
   }
 
   function toggleSort(column: ColumnDefinition) {
@@ -960,7 +968,7 @@ export function PartsListPage() {
             <input className="h-8 min-w-[220px] rounded border border-slate-300 px-2 text-xs sm:min-w-[260px]" placeholder="型番・メーカー・メモ・属性を検索" value={searchParams.get("q") ?? ""} onChange={(event) => updateFilter("q", event.target.value)} />
             <select className="h-8 rounded border border-slate-300 px-2 text-xs" value={searchParams.get("categoryId") ?? ""} onChange={(event) => updateFilter("categoryId", event.target.value)}>
               <option value="">全カテゴリ</option>
-              {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+              {categories.map((category) => <option key={category.id} value={category.id}>{category.parentId == null ? category.name : `${categories.find((c) => c.id === category.parentId)?.name ?? ""} / ${category.name}`}</option>)}
             </select>
             <select className="h-8 rounded border border-slate-300 px-2 text-xs" value={selectedStatusId} onChange={(event) => updateFilter("statusId", event.target.value)}>
               <option value="">全ステータス</option>
@@ -1016,10 +1024,11 @@ export function PartsListPage() {
             </label>
             <button className="btn" onClick={() => setShowColumnSettings((current) => !current)}>表示列</button>
           </div>
-          {searchParams.get("categoryId") && customHeaders.some(h => h.attributeDefinitionId) && (
+          {mixedCategory && <p className="mt-2 text-xs text-slate-500">親カテゴリでは共通列と各カテゴリの設定済み仕様列を表示します。仕様条件の絞り込みは個別カテゴリを選択してください。</p>}
+          {!mixedCategory && searchParams.get("categoryId") && customHeaders.some(h => h.attributeDefinition) && (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-slate-50 p-2 text-xs">
               <span className="font-medium text-slate-700">仕様フィルタ:</span>
-              {customHeaders.filter(h => h.attributeDefinitionId).map(header => {
+              {customHeaders.filter(h => h.attributeDefinition).map(header => {
                 const ad = header.attributeDefinition!;
                 const attrs = parseSpecFilters(searchParams.get("attrs"));
                 const raw = attrs[ad.key];
@@ -1144,7 +1153,7 @@ export function PartsListPage() {
           </div>
         </div>
 
-        {error && <div className="m-3 rounded border border-app bg-app-soft px-3 py-2 text-sm text-app-danger">{error}</div>}
+        {(mutationError || error) && <div role="alert" className="m-3 rounded border border-app bg-app-soft px-3 py-2 text-sm text-app-danger">{mutationError || error}</div>}
         {/* 初回ロード等でデータ未取得のときだけスケルトン。再取得中は前データを保持して点滅を防ぐ。 */}
         {isLoading && parts.length === 0 ? (
           <PartsListSkeleton columnCount={visibleColumns.length} mobileMetaCount={mobileDetailColumns.length} />

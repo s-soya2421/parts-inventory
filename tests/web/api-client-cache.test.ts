@@ -85,3 +85,21 @@ describe("api-client cache", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("part mutation cache and errors", () => {
+  it("invalidates category counts and project data after archive", async () => {
+    fetchMock.mockResolvedValue(jsonResponse([]));
+    await apiClient.listCategories();
+    await apiClient.listProjects();
+    await apiClient.deletePart(1);
+    await apiClient.listCategories();
+    await apiClient.listProjects();
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+  it("allows retry after a rejected list request without leaking an unhandled rejection", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("network"));
+    await expect(apiClient.listCategories()).rejects.toThrow("network");
+    fetchMock.mockResolvedValueOnce(jsonResponse([]));
+    await expect(apiClient.listCategories()).resolves.toEqual([]);
+  });
+});

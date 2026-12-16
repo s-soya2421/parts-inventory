@@ -131,8 +131,8 @@ export class PartsService {
     await this.partsRepository.restore(id);
   }
 
-  async delete(id: number): Promise<void> {
-    await this.partsRepository.delete(id);
+  async delete(id: number, archivedOnly = false): Promise<void> {
+    await this.partsRepository.delete(id, archivedOnly);
   }
 
   async bulkDelete(ids: number[]): Promise<void> {

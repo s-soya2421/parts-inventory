@@ -149,7 +149,7 @@ partsRoutes.post("/:id/restore", async (c) => {
 
 partsRoutes.delete("/:id/permanent", async (c) => {
   const service = createService(getDb(c.env));
-  await service.delete(Number(c.req.param("id")));
+  await service.delete(Number(c.req.param("id")), true);
   return c.json({ data: { ok: true } });
 });
 
