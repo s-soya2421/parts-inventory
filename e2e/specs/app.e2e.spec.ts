@@ -270,6 +270,8 @@ test("genre cards drill down to child categories and preserve browser navigation
   const child = await createCategory(uniq(), parent.id);
   const standalone = await createCategory(uniq());
   const part = await seedPart(request, uniq(), {categoryId: child.id});
+  const directPart = await seedPart(request, uniq(), {categoryId: parent.id});
+  const outsidePart = await seedPart(request, uniq(), {categoryId: standalone.id});
   await page.goto("/find");
   await expect(page.getByRole("heading",{name:"ジャンルから探す"})).toBeVisible();
   await expect(page.getByRole("link",{name:new RegExp(child.name)})).toHaveCount(0);
@@ -277,7 +279,15 @@ test("genre cards drill down to child categories and preserve browser navigation
   await expect(page).toHaveURL(new RegExp("/find\\?parentId=" + parent.id + "$"));
   await expect(page.getByRole("heading",{name:parent.name + " の子カテゴリ"})).toBeVisible();
   await expect(page.getByRole("link",{name:new RegExp(standalone.name)})).toHaveCount(0);
-  await expect(page.getByRole("link",{name:"このジャンルの全ての部品"})).toHaveAttribute("href","/parts?categoryId=" + parent.id);
+  const all = page.getByRole("link",{name:/^すべて/});
+  await expect(all).toHaveAttribute("href","/parts?categoryId=" + parent.id);
+  await expect(all).toContainText("2 点の在庫");
+  await all.click();
+  await expect(page.getByRole("link",{name:part.modelNumber,exact:true}).first()).toBeVisible();
+  await expect(page.getByRole("link",{name:directPart.modelNumber,exact:true}).first()).toBeVisible();
+  await expect(page.getByRole("link",{name:outsidePart.modelNumber,exact:true})).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("heading",{name:parent.name + " の子カテゴリ"})).toBeVisible();
   await page.reload();
   await page.getByRole("link",{name:new RegExp(child.name)}).click();
   await expect(page).toHaveURL(new RegExp("/parts\\?categoryId=" + child.id));
