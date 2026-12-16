@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { PartDetail } from "@shared/types";
 import { StockAdjuster } from "../components/parts/StockAdjuster";
@@ -9,18 +9,33 @@ import { formatDate, formatPrice } from "../lib/format";
 
 export function PartDetailPage() {
   const id = Number(useParams().id);
+  return <PartDetailContent key={id} id={id} />;
+}
+
+function PartDetailContent({ id }: { id: number }) {
   const navigate = useNavigate();
   const [part, setPart] = useState<PartDetail | null>(null);
   const [error, setError] = useState("");
 
+  const [revision, setRevision] = useState(0);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   function load() {
-    setError("");
-    apiClient.getPart(id)
-      .then(setPart)
-      .catch((err) => setError(err instanceof Error ? err.message : "データの読み込みに失敗しました。"));
+    if (mounted.current) setRevision((value) => value + 1);
   }
 
-  useEffect(load, [id]);
+  useEffect(() => {
+    let active = true;
+    setError("");
+    apiClient.getPart(id)
+      .then((value) => { if (active && value.id === id) setPart(value); })
+      .catch((err) => { if (active) setError(err instanceof Error ? err.message : "データの読み込みに失敗しました。"); });
+    return () => { active = false; };
+  }, [id, revision]);
 
   if (error && !part) return <div className="p-4 text-app-danger">{error}</div>;
   if (!part) return <PartDetailSkeleton />;
@@ -29,7 +44,7 @@ export function PartDetailPage() {
     if (!part || !confirm(`${part.modelNumber} をアーカイブしますか？`)) return;
     try {
       await apiClient.deletePart(part.id);
-      navigate("/parts");
+      if (mounted.current) navigate("/parts");
     } catch (err) {
       setError(err instanceof Error ? err.message : "アーカイブに失敗しました。");
     }
@@ -49,7 +64,7 @@ export function PartDetailPage() {
     if (!part || !confirm(`${part.modelNumber} を完全に削除しますか？この操作は元に戻せません。`)) return;
     try {
       await apiClient.permanentlyDeletePart(part.id);
-      navigate("/parts");
+      if (mounted.current) navigate("/parts");
     } catch (err) {
       setError(err instanceof Error ? err.message : "削除に失敗しました。");
     }

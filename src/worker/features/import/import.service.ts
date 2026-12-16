@@ -172,11 +172,22 @@ export class ImportService {
 
 
   private async ensureCategory(name: string) {
+    if (name.startsWith("slug:")) {
+      const exact = await this.categoriesRepository.findBySlug(name.slice(5));
+      if (!exact) throw new AppError("CATEGORY_NOT_FOUND", "指定されたカテゴリslugが存在しません。", 404);
+      return exact;
+    }
     const slug = slugify(name);
-    return (await this.categoriesRepository.findBySlug(name)) ??
-      (await this.categoriesRepository.findByName(name)) ??
-      (await this.categoriesRepository.findBySlug(slug)) ??
-      this.categoriesRepository.create({ name, slug });
+    const byName = await this.categoriesRepository.findByName(name);
+    const exact = await this.categoriesRepository.findBySlug(name);
+    if (byName && exact && byName.id !== exact.id) {
+      throw new AppError("AMBIGUOUS_CATEGORY", "カテゴリ名とslugが別のカテゴリを指しています。slug:識別子 を指定してください。", 409);
+    }
+    if (byName || exact) return (byName ?? exact)!;
+    if (await this.categoriesRepository.findBySlug(slug)) {
+      throw new AppError("CATEGORY_SLUG_CONFLICT", "カテゴリの識別子が重複しています。slug:識別子 を指定してください。", 409);
+    }
+    return this.categoriesRepository.create({ name, slug });
   }
 
   private parseTags(value: ImportPartRow["tags"]): string[] {

@@ -107,3 +107,19 @@ describe("hierarchy and deletion safety", () => {
     expect((await client.request(`/api/parts/${id}`)).response.status).toBe(200);
   });
 });
+
+it("rejects ambiguous import category names and accepts an explicit slug", async () => {
+  const client = createTestClient();
+  const a = await client.request("/api/categories", {method:"POST", body:JSON.stringify({name:"First",slug:"collision"})});
+  const b = await client.request("/api/categories", {method:"POST", body:JSON.stringify({name:"collision",slug:"second"})});
+  expect(a.response.status).toBe(201);
+  expect(b.response.status).toBe(201);
+  const insert = (category: string) => client.request("/api/import/parts", {method:"POST",body:JSON.stringify({rows:[{category,model_number:"IMPORT-COLLISION",name:"Test"}]})});
+  const ambiguous = await insert("collision");
+  expect(ambiguous.body.data.failed).toBe(1);
+  expect(ambiguous.body.data.created).toBe(0);
+  expect((await insert("slug:missing")).body.data.failed).toBe(1);
+  expect((await insert("slug:second")).body.data.created).toBe(1);
+  expect((await client.request("/api/parts?categoryId=" + a.body.data.id)).body.data).toHaveLength(0);
+  expect((await client.request("/api/parts?categoryId=" + b.body.data.id)).body.data).toHaveLength(1);
+});

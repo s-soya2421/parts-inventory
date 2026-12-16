@@ -182,7 +182,7 @@ export function AnalyticsPage() {
             <select className="h-8 rounded border border-slate-300 px-2 text-xs" value={selectedCategoryId} onChange={(e) => updateCategory(e.target.value)}>
               <option value="">全カテゴリ</option>
               {categories.map((category) => (
-                <option key={category.id} value={category.id}>{category.name}</option>
+                <option key={category.id} value={category.id}>{category.parentId == null ? category.name : `${categories.find((c) => c.id === category.parentId)?.name ?? ""} / ${category.name}`}</option>
               ))}
             </select>
             <Link to="/parts" className="btn">一覧へ</Link>

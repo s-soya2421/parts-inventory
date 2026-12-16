@@ -25,3 +25,14 @@ export function clampPartsPage(params: URLSearchParams, total: number, pageSize:
   else next.set("page", String(last));
   return next;
 }
+
+// Mixed-category views do not support per-category specification filters or sorting.
+export function clearMixedCategorySpecFilters(params: URLSearchParams): URLSearchParams | null {
+  const attributeSort = params.get("sort")?.startsWith("attr_");
+  if (!params.has("attrs") && !attributeSort) return null;
+  const next = new URLSearchParams(params);
+  next.delete("attrs");
+  if (attributeSort) { next.delete("sort"); next.delete("direction"); }
+  next.delete("page");
+  return next;
+}

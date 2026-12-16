@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampPartsPage, clearSearchParamValues, toggleSearchParamValue } from "../../src/web/lib/url-filters";
+import { clampPartsPage, clearMixedCategorySpecFilters, clearSearchParamValues, toggleSearchParamValue } from "../../src/web/lib/url-filters";
 
 describe("url filters", () => {
   it("adds multiple tagId values without removing other filters", () => {
@@ -41,4 +41,12 @@ describe("pagination after deletion", () => {
     expect(clampPartsPage(new URLSearchParams("page=3"), 0, 50)?.get("page")).toBeNull();
     expect(clampPartsPage(new URLSearchParams("page=4"), 51, 50)?.get("page")).toBe("2");
   });
+});
+
+it("removes hidden mixed-category attribute conditions but preserves other filters", () => {
+  const params = new URLSearchParams("categoryId=1&attrs=test&sort=attr_voltage&direction=desc&page=3&tagId=2&q=IC");
+  const next = clearMixedCategorySpecFilters(params)!;
+  expect(next.toString()).toBe("categoryId=1&tagId=2&q=IC");
+  expect(params.has("attrs")).toBe(true);
+  expect(clearMixedCategorySpecFilters(new URLSearchParams("categoryId=1&sort=updatedAt"))).toBeNull();
 });

@@ -73,3 +73,13 @@ test("omitted SHA pins the head at authorization and refuses a later push", () =
   assert.throws(() => authorize(automatic,pr,{...context,actor:"outsider"}));
   for (const invalid of [undefined,null,"x".repeat(40)]) assert.throws(() => authorize(automatic,{...pr,head:{...pr.head,sha:invalid}},context));
 });
+
+test("unauthorized users cannot request cleanup or deploy without SHA", () => {
+  for (const body of ["/preview cleanup", "/preview deploy"]) {
+    const request = {...event,comment:{...event.comment,body}};
+    for (const patch of [{actor:"outsider"},{actorId:1},{triggeringActor:"outsider"},{attempt:2}]) {
+      assert.throws(() => authorize(request,pr,{...context,...patch}));
+    }
+    assert.throws(() => authorize({...request,comment:{...request.comment,user:{login:OWNER,id:1}}},pr,context));
+  }
+});

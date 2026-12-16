@@ -234,3 +234,28 @@ test("an unrecognized API path returns JSON 404 instead of the SPA shell", async
   const body = await response.json();
   expect(body.error.code).toBe("NOT_FOUND");
 });
+
+test("list deletion archives and permanently deletes through browser JSON requests", async ({page, request}) => {
+  const model = uniq();
+  const item = await seedPart(request, model);
+  await page.goto("/parts?q=" + encodeURIComponent(model));
+  await expect(page.getByRole("link", {name:model, exact:true}).first()).toBeVisible();
+  page.once("dialog", dialog => dialog.accept());
+  const [archived] = await Promise.all([
+    page.waitForResponse(res => new URL(res.url()).pathname === "/api/parts/" + item.id && res.request().method() === "DELETE"),
+    page.getByRole("button", {name:"削除",exact:true}).first().click(),
+  ]);
+  expect(archived.request().headers()["content-type"]).toContain("application/json");
+  expect(archived.ok(), await archived.text()).toBeTruthy();
+  await expect.poll(async () => (await partDetails(request,item.id)).archivedAt).toBeTruthy();
+  await page.goto("/parts?q=" + encodeURIComponent(model) + "&archived=archived");
+  await expect(page.getByRole("link",{name:model,exact:true}).first()).toBeVisible();
+  page.once("dialog", dialog => dialog.accept());
+  const [deleted] = await Promise.all([
+    page.waitForResponse(res => new URL(res.url()).pathname === "/api/parts/" + item.id + "/permanent" && res.request().method() === "DELETE"),
+    page.getByRole("button",{name:"完全削除",exact:true}).first().click(),
+  ]);
+  expect(deleted.request().headers()["content-type"]).toContain("application/json");
+  expect(deleted.ok(), await deleted.text()).toBeTruthy();
+  expect((await request.get("/api/parts/" + item.id)).status()).toBe(404);
+});

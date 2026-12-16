@@ -6,7 +6,7 @@ import { Skeleton } from "../components/ui/Skeleton";
 import { apiClient, type BulkUpdatePartsInput } from "../lib/api-client";
 import { getColumnOrderScope, getStoredColumnOrder, getStoredHiddenColumns, hasStoredHiddenColumns, removeStoredColumnOrder, setStoredColumnOrder, setStoredHiddenColumns } from "../lib/column-order-storage";
 import { formatDate, formatPrice } from "../lib/format";
-import { clampPartsPage, clearSearchParamValues, toggleSearchParamValue } from "../lib/url-filters";
+import { clampPartsPage, clearMixedCategorySpecFilters, clearSearchParamValues, toggleSearchParamValue } from "../lib/url-filters";
 
 type SortDirection = "asc" | "desc";
 type SortType = "string" | "number" | "date";
@@ -323,8 +323,19 @@ export function PartsListPage() {
 
     void (async () => {
       try {
-        const [partData, categoryData] = await Promise.all([apiClient.listParts(next), apiClient.listCategories()]);
+        const categoryData = await apiClient.listCategories();
         if (cancelled) return;
+        const children = categoryId ? categoryData.filter((c) => c.parentId === Number(categoryId)) : [];
+        const mixed = children.length > 0;
+        const cleaned = mixed ? clearMixedCategorySpecFilters(next) : null;
+        if (cleaned) {
+          setSearchParams(cleaned, { replace: true });
+          return;
+        }
+        const partData = await apiClient.listParts(next);
+        if (cancelled) return;
+        apiClient.listParts(recentParams).then((data) => { if (!cancelled) setRecentParts(data.items); }).catch(() => { if (!cancelled) setRecentParts([]); });
+        apiClient.getPartsStats(next).then((data) => { if (!cancelled) setStats(data); }).catch(() => { if (!cancelled) setStats(null); });
         const clamped = clampPartsPage(next, partData.total, partData.pageSize);
         if (clamped) {
           setSearchParams(clamped, { replace: true });
@@ -333,8 +344,6 @@ export function PartsListPage() {
         setParts(partData.items);
         setTotalCount(partData.total);
         setCategories(categoryData);
-        const children = categoryId ? categoryData.filter((c) => c.parentId === Number(categoryId)) : [];
-        const mixed = children.length > 0;
         const ids = categoryId ? [Number(categoryId), ...children.map((c) => c.id)] : [];
         const headerGroups = await Promise.all(ids.map((id) => apiClient.listCategoryHeaders(id)));
         if (cancelled) return;
@@ -346,8 +355,6 @@ export function PartsListPage() {
         if (!cancelled) setIsLoading(false);
       }
     })();
-    apiClient.listParts(recentParams).then((data) => { if (!cancelled) setRecentParts(data.items); }).catch(() => { if (!cancelled) setRecentParts([]); });
-    apiClient.getPartsStats(next).then((data) => { if (!cancelled) setStats(data); }).catch(() => { if (!cancelled) setStats(null); });
     return () => { cancelled = true; };
   }, [searchParams, revision, setSearchParams]);
 
