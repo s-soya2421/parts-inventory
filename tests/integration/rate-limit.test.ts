@@ -8,7 +8,8 @@ describe("edge rate limiting", () => {
   it("rejects exhausted entry buckets even with correct credentials", async () => {
     const entry = deny();
     const client = createTestClient({ ENTRY_LIMITER: entry });
-    for (const headers of [{ "cf-connecting-ip": "192.0.2.1" }, { "cf-connecting-ip": "192.0.2.1", authorization: "" }]) {
+    const attempts: HeadersInit[] = [{ "cf-connecting-ip": "192.0.2.1" }, { "cf-connecting-ip": "192.0.2.1", authorization: "" }];
+    for (const headers of attempts) {
       const res = await client.raw("/api/health", { headers });
       expect(res.status).toBe(429);
       expect(res.headers.get("retry-after")).toBe("60");
