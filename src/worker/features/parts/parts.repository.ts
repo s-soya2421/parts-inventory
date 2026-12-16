@@ -82,12 +82,12 @@ export class PartsRepository {
     }
 
     if (filters.categoryId) {
-      conditions.push("p.category_id = ?");
-      params.push(filters.categoryId);
+      conditions.push("(p.category_id = ? OR p.category_id IN (SELECT id FROM categories WHERE parent_id = ?))");
+      params.push(filters.categoryId, filters.categoryId);
     }
     if (filters.categorySlug) {
-      conditions.push("c.slug = ?");
-      params.push(filters.categorySlug);
+      conditions.push("(c.slug = ? OR c.parent_id IN (SELECT id FROM categories WHERE slug = ?))");
+      params.push(filters.categorySlug, filters.categorySlug);
     }
     if (filters.caseNumber) {
       conditions.push("p.case_number = ?");
@@ -551,14 +551,26 @@ export class PartsRepository {
     if (result.meta.changes === 0) throw new AppError("PART_NOT_FOUND", "Part not found.", 404);
   }
 
-  async delete(id: number): Promise<void> {
-    const linked = await this.db.prepare("SELECT project_id FROM project_parts WHERE part_id = ? LIMIT 1")
-      .bind(id).first<{ project_id: number }>();
-    if (linked) {
-      throw new AppError("PART_IN_PROJECT", "Part is linked to a project; remove the link first.", 409);
+  async delete(id: number, archivedOnly = false): Promise<void> {
+    try {
+      // Keep DB foreign keys intact. The project guard also protects import reversal.
+      const result = await this.db
+        .prepare(archivedOnly ? "DELETE FROM parts WHERE id = ? AND archived_at IS NOT NULL" : "DELETE FROM parts WHERE id = ?")
+        .bind(id).run();
+      if (result.meta.changes === 0) {
+        const existing = await this.db.prepare("SELECT id FROM parts WHERE id = ?").bind(id).first();
+        if (existing && archivedOnly) throw new AppError("PART_NOT_ARCHIVED", "完全削除する前にアーカイブしてください。", 409);
+        throw new AppError("PART_NOT_FOUND", "Part not found.", 404);
+      }
+    } catch (error) {
+      if (/PART_IN_PROJECT/i.test(String(error))) {
+        throw new AppError("PART_IN_PROJECT", "プロジェクトで使用中です。関連付けを解除してから完全削除してください。", 409);
+      }
+      if (/FOREIGN KEY constraint failed/i.test(String(error))) {
+        throw new AppError("PART_IN_USE", "関連データが残っているため完全削除できません。関連付けを確認してください。", 409);
+      }
+      throw error;
     }
-    const result = await this.db.prepare("DELETE FROM parts WHERE id = ?").bind(id).run();
-    if (result.meta.changes === 0) throw new AppError("PART_NOT_FOUND", "Part not found.", 404);
   }
 
 

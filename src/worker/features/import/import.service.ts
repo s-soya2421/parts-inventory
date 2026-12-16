@@ -173,7 +173,8 @@ export class ImportService {
 
   private async ensureCategory(name: string) {
     const slug = slugify(name);
-    return (await this.categoriesRepository.findByName(name)) ??
+    return (await this.categoriesRepository.findBySlug(name)) ??
+      (await this.categoriesRepository.findByName(name)) ??
       (await this.categoriesRepository.findBySlug(slug)) ??
       this.categoriesRepository.create({ name, slug });
   }

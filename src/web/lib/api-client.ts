@@ -170,7 +170,10 @@ async function requestBody<TBody>(path: string, init: RequestInit = {}): Promise
     // (categories, tags, locations, import, …) can leave the parts list stale.
     if (segment !== "parts") invalidateCache("/api/parts");
     // Project costs and titles embed part information.
-    if (segment === "parts") invalidateCache("/api/projects");
+    if (segment === "parts") {
+      invalidateCache("/api/projects");
+      invalidateCache("/api/categories");
+    }
     if (segment === "import") {
       invalidateCache("/api/categories");
       invalidateCache("/api/tags");
@@ -241,10 +244,10 @@ export const apiClient = {
   listCategories() {
     return request<Category[]>("/api/categories");
   },
-  createCategory(input: { name: string; slug?: string }) {
+  createCategory(input: { name: string; slug?: string; parentId?: number | null }) {
     return request<Category>("/api/categories", { method: "POST", body: JSON.stringify(input) });
   },
-  updateCategory(id: number, input: { name: string; slug?: string }) {
+  updateCategory(id: number, input: { name: string; slug?: string; parentId?: number | null }) {
     return request<Category>(`/api/categories/${id}`, { method: "PUT", body: JSON.stringify(input) });
   },
   deleteCategory(id: number, options?: { force?: boolean }) {

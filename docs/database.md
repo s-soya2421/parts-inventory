@@ -234,3 +234,8 @@ migration をまたいで以下が作成される。
 - `export_schema_columns`: schemaごとの列定義、表示順、属性キー、表示名
 
 現在は `ExportService` と `getExportSchema` の境界で取得元を差し替えられるようにしている。
+
+### 階層・削除の整合性（0014–0015）
+`categories.parent_id` にインデックスを追加。INSERT/UPDATEトリガーで親は最上位のみ・自己参照不可・子を持つカテゴリの子化不可を保証する。`parts` の削除トリガーはプロジェクトで参照中の部品を保護する。通常のアーカイブは関連レコードを保持する。
+
+本番の外部キーエラー調査は、失敗したHTTPメソッド/パス/レスポンスとWorkerログを照合し、読み取り専用の `PRAGMA foreign_key_check` および `PRAGMA foreign_key_list('project_parts')` 等で実スキーマを確認する。制約の無効化や関連データの一括消去は行わない。

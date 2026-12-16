@@ -45,6 +45,7 @@ function CategoryTab() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryName, setCategoryName] = useState("");
+  const [parentId, setParentId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState("");
   const [error, setError] = useState("");
@@ -62,8 +63,9 @@ function CategoryTab() {
     event.preventDefault();
     setError("");
     try {
-      await apiClient.createCategory({ name: categoryName });
+      await apiClient.createCategory({ name: categoryName, parentId });
       setCategoryName("");
+      setParentId(null);
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "カテゴリの追加に失敗しました");
@@ -75,9 +77,10 @@ function CategoryTab() {
     if (!editingId) return;
     setError("");
     try {
-      await apiClient.updateCategory(editingId, { name: editingName });
+      await apiClient.updateCategory(editingId, { name: editingName, parentId });
       setEditingId(null);
       setEditingName("");
+      setParentId(null);
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "カテゴリの更新に失敗しました");
@@ -87,6 +90,7 @@ function CategoryTab() {
   function startEditing(category: Category) {
     setEditingId(category.id);
     setEditingName(category.name);
+    setParentId(category.parentId ?? null);
     setTimeout(() => {
       inputRef.current?.focus();
       inputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -127,7 +131,7 @@ function CategoryTab() {
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-sm font-semibold">{editingId ? "カテゴリ名を編集" : "カテゴリ一覧"}</h2>
       </div>
-      <form onSubmit={editingId ? updateCategory : addCategory} className={`mb-6 grid gap-2 sm:grid-cols-[1fr_auto_auto] p-3 rounded-lg ${editingId ? "bg-amber-50 border border-amber-200" : ""}`}>
+      <form onSubmit={editingId ? updateCategory : addCategory} className={`mb-6 grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto] p-3 rounded-lg ${editingId ? "bg-amber-50 border border-amber-200" : ""}`}>
         <input
           ref={inputRef}
           className="min-w-0 rounded border border-slate-300 px-3 py-2 text-sm focus:border-app-link focus:outline-none focus:ring-1 focus:ring-app-link"
@@ -136,8 +140,12 @@ function CategoryTab() {
           placeholder="カテゴリ名を入力..."
           required
         />
+        <select className="rounded border border-slate-300 px-3 py-2 text-sm" aria-label="親カテゴリ" value={parentId ?? ""} onChange={(event) => setParentId(event.target.value ? Number(event.target.value) : null)}>
+          <option value="">親なし（最上位）</option>
+          {categories.filter((c) => c.parentId == null && c.id !== editingId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
         <button className="btn btn-primary h-[38px] px-4">{editingId ? "更新" : "カテゴリを追加"}</button>
-        {editingId && <button type="button" className="btn h-[38px] px-4" onClick={() => { setEditingId(null); setEditingName(""); }}>キャンセル</button>}
+        {editingId && <button type="button" className="btn h-[38px] px-4" onClick={() => { setEditingId(null); setEditingName(""); setParentId(null); }}>キャンセル</button>}
       </form>
       {error && <p className="mb-4 rounded bg-app-soft p-2 text-xs text-app-danger border border-app">{error}</p>}
       <div className="overflow-auto rounded-lg border border-slate-200">
@@ -151,9 +159,9 @@ function CategoryTab() {
             </tr>
           </thead>
           <tbody>
-            {categories.map((category) => (
+            {categories.filter((c) => c.parentId == null).flatMap((root) => [root, ...categories.filter((c) => c.parentId === root.id)]).map((category) => (
               <tr key={category.id} className="hover:bg-slate-50 transition-colors">
-                <td className="font-semibold text-slate-900">{category.name}</td>
+                <td className="font-semibold text-slate-900">{category.parentId != null ? "↳ " : ""}{category.name}</td>
                 <td className="text-center font-medium text-slate-600">{category.partCount ?? 0}</td>
                 <td>
                   <div className="flex flex-col gap-0.5 text-[11px]">
@@ -166,6 +174,7 @@ function CategoryTab() {
                     <Link className="flex items-center gap-1 font-medium text-app-link hover:underline" to={`/categories/${category.id}/settings`}>
                       <span>⚙</span><span>設定</span>
                     </Link>
+                    <button className="font-medium text-app-link hover:underline" onClick={() => startEditing(category)}>編集</button>
                     <button className="font-medium text-app-danger hover:underline" onClick={() => deleteCategory(category)}>削除</button>
                   </div>
                 </td>

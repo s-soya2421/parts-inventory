@@ -1,0 +1,30 @@
+name: Preview cleanup reminder
+on:
+  pull_request_target:
+    types: [closed]
+permissions: {}
+jobs:
+  remind:
+    if: >-
+      github.repository == 'nyokkirokki/parts-inventory' &&
+      vars.ENABLE_PR_PREVIEWS == 'true' &&
+      github.event.pull_request.user.id == 214680719 &&
+      github.event.pull_request.head.repo.id == 1265827272 &&
+      github.event.pull_request.head.repo.full_name == 's-soya2421/parts-inventory' &&
+      github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      # No checkout, artifact consumption, or Cloudflare credentials.
+      - name: Remind authorized operator to remove preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]{0,8}$ ]]
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("✅ Cloudflare Preview:"))) | .id' | grep -E '^[0-9]+$' > /dev/null; then
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body '@s-soya2421 プレビュー環境を使用済みの場合は /preview cleanup をコメントしてください。オーナー承認後、専用PreviewとD1を削除します。'
+          fi

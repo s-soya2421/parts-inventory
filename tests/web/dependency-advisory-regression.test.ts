@@ -20,8 +20,9 @@ describe("dependency advisory regression invariants", () => {
     expect(pkg.devDependencies["@vitejs/plugin-react"]).toBeTruthy();
   });
   it("pins DOMPurify to a patched version throughout the dependency tree", () => {
-    expect(pkg.pnpm.overrides.dompurify).toBe("^3.4.18");
-    expect(lock).toContain("dompurify@3.4.18:");
+    expect(pkg.pnpm.overrides.dompurify).toBe("3.5.0");
+    expect(lock).toContain("dompurify@3.5.0:");
+    expect(lock).not.toContain("dompurify@3.4.18:");
     expect(lock).not.toContain("dompurify@3.4.6:");
   });
   it("never runs unattended dependency merges", () => {

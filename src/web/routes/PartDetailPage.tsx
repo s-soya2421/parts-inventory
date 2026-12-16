@@ -14,6 +14,7 @@ export function PartDetailPage() {
   const [error, setError] = useState("");
 
   function load() {
+    setError("");
     apiClient.getPart(id)
       .then(setPart)
       .catch((err) => setError(err instanceof Error ? err.message : "データの読み込みに失敗しました。"));
@@ -21,7 +22,7 @@ export function PartDetailPage() {
 
   useEffect(load, [id]);
 
-  if (error) return <div className="p-4 text-app-danger">{error}</div>;
+  if (error && !part) return <div className="p-4 text-app-danger">{error}</div>;
   if (!part) return <PartDetailSkeleton />;
 
   async function archivePart() {
@@ -77,7 +78,7 @@ export function PartDetailPage() {
           </div>
         </div>
 
-        {error && <div className="mt-3 rounded border border-app bg-app-soft px-3 py-2 text-sm text-app-danger">{error}</div>}
+        {error && <div role="alert" className="mt-3 rounded border border-app bg-app-soft px-3 py-2 text-sm text-app-danger">{error}</div>}
 
         <dl className="mt-4 grid min-w-0 gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div><dt className="text-slate-500">状態</dt><dd>{part.archivedAt ? `アーカイブ済み（${formatDate(part.archivedAt)}）` : "有効"}</dd></div>

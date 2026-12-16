@@ -140,7 +140,7 @@ export function PartForm({ categories, tags, statuses, initialPart, onSubmit }: 
           <select className={inputClass} value={categoryId} onChange={(event) => setCategoryId(Number(event.target.value))}>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
-                {category.name}
+                {category.parentId == null ? category.name : `${categories.find((c) => c.id === category.parentId)?.name ?? ""} / ${category.name}`}
               </option>
             ))}
           </select>

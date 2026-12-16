@@ -101,3 +101,14 @@ describe("upstream JSON-only mutation compatibility", () => {
     expect(new Headers(init.headers).get("content-type")).toBe("application/json");
   });
 });
+
+
+describe("hierarchy category count cache", () => {
+  it("invalidates category counts after archiving a part", async () => {
+    fetchMock.mockResolvedValue(jsonResponse([]));
+    await apiClient.listCategories();
+    await apiClient.deletePart(1);
+    await apiClient.listCategories();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
