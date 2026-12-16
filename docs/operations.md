@@ -90,22 +90,12 @@ pnpm build
 pnpm db:migrate:remote
 pnpm wrangler secret put BASIC_AUTH_USER
 pnpm wrangler secret put BASIC_AUTH_PASSWORD
-pnpm wrangler secret put GITHUB_TOKEN
-pnpm wrangler secret put GITHUB_REPOSITORY
-pnpm wrangler secret put GITHUB_ISSUE_ASSIGNEE
 pnpm wrangler deploy
 ```
 
 `BASIC_AUTH_USER` / `BASIC_AUTH_PASSWORD` はsecretとして登録し、リポジトリには保存しない。
 
-不具合報告をGitHub Issueとして作成する場合も、以下をCloudflare Secretとして設定する。
-
-- `GITHUB_TOKEN`: 対象リポジトリに限定したfine-grained token（Issues: Read and write）
-- `GITHUB_REPOSITORY`: `owner/repository` 形式
-- `GITHUB_ISSUE_ASSIGNEE`: Issueの担当者にするGitHubユーザー名
-
-トークン未設定でも報告内容はD1へ保存される。GitHubの通知設定で担当Issueのメール通知を有効にすると、別のメール送信サービスは不要。
-不具合報告は同一接続元から1分に2件までに制限し、制限用に保持する接続元キーはSHA-256ハッシュ化して1時間後に削除する。報告内容にパスワード、APIキー、個人情報を含めないよう、画面上でも案内する。
+不具合報告はD1にのみ保存し、GitHubへの送信・自動通知は行わない。管理者はD1の bug_reports テーブルを確認する。報告内容に秘密情報を含めない。旧GitHub連携用secretは、移行後に管理者が対象Workerを確認して削除し、専用トークンを失効させる。
 
 CIなどで環境変数が注入されていることを事前確認する場合は、以下を実行する。
 
@@ -163,3 +153,12 @@ PR #7 adds two additive migrations: `0011_atomic_create_tokens.sql` and `0012_im
 - In addition to the v0.2.1 migrations listed above, this PR adds `0013_atomic_import_revert_guard.sql`. Review the applicable migration order and validate against a staging D1 before any approved production deployment.
 - Create and verify a Cloudflare D1 Time Travel recovery point before migration. Run remote migrations **before** deploying the matching Worker code, within a separately approved release procedure.
 - **Do not** export or restore the live D1 as part of normal deployment. Remote export can block database requests, and Time Travel restore can cancel in-flight queries.
+
+## Additional Entry Hardening
+
+- Basic認証と既存ログアウト挙動は変更しない。パスワードは十分に長いランダムな値を使用し、パスワードマネージャーで保存する。既存の認証情報のローテーションは管理者と利用者が調整する。
+- 本番WorkerのRate Limiting bindingは入口300件/分（Cloudflare接続元IPごと）、認証済み更新90件/分、インポート・エクスポート12件/分（後者2つは各エッジ拠点内で共通）。通常の操作を優先した初期値であり、実測で調整する。超過時は429、60秒後の再試行を案内する。正しい認証情報も入口の上限を迂回しない。分散攻撃に対する厳密な全体上限ではない。
+- 初回デプロイ前にnamespace_idがCloudflareアカウント内の他用途と重複しないことを確認する。RATE_LIMIT_REQUIRED=trueの場合、対象bindingが存在しない、または呼び出しに失敗すると503で拒否する。既存の生成型Preview設定にはbindingを追加していないため、プレビューではこの防御を有効化済みと見なさない。プレビューを含む入口のAccess制限を別途確認する。
+- 管理者はCloudflare AccessのWorker単位保護を検討する（https://developers.cloudflare.com/workers/configuration/cloudflare-access/）。許可する利用者を限定し、利用者とログイン継続期間を調整する。Access適用前に予備の管理経路を確認し、すべての関連ホスト・プレビューが意図どおり保護されることを承認済みの検証環境で確認する。Basic認証を先に削除しない。Accessが未導入の場合は、利用可能なWAF/エッジレート制限で認証試行を抑える。
+- GitHub自動発行停止後、旧GITHUB_TOKEN、GITHUB_REPOSITORY、GITHUB_ISSUE_ASSIGNEEを対象Workerから削除し、他サービスと共用していない旧トークンを失効させる。既存IssueやD1レコードは削除しない。
+- レート制限の公式仕様: https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/ 。ローカルの回帰テストはモックbindingを使う。本番の制限値・適用状況・Access・トークン削除は別途管理者が確認する。

@@ -6,6 +6,7 @@ import { MAX_JSON_BODY_BYTES } from "./middleware/request-body";
 import { requestLogger } from "./middleware/request-logger";
 import { applySecurityHeaders } from "./middleware/security-headers";
 import { privateResponses, requireSameOrigin } from "./middleware/security";
+import { limitEntry, limitApiOperations } from "./middleware/rate-limit";
 import { categoriesRoutes } from "./features/categories/categories.routes";
 import { bugReportsRoutes } from "./features/bug-reports/bug-reports.routes";
 import { exportRoutes } from "./features/export/export.routes";
@@ -23,8 +24,10 @@ app.onError(errorHandler);
 app.use("*", privateResponses);
 app.use("*", applySecurityHeaders);
 app.use("/api/*", requestLogger);
+app.use("*", limitEntry);
 app.use("*", requireBasicAuth);
 app.use("/api/*", requireSameOrigin);
+app.use("/api/*", limitApiOperations);
 app.use("/api/*", bodyLimit({
   maxSize: MAX_JSON_BODY_BYTES,
   onError: (c) => c.json({ error: { code: "REQUEST_BODY_TOO_LARGE", message: "Request body is too large." } }, 413),

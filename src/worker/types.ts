@@ -1,11 +1,14 @@
+export type RequestLimiter = { limit(input: { key: string }): Promise<{ success: boolean }> };
+
 export type Env = {
   Bindings: {
     DB: D1Database;
     BASIC_AUTH_USER?: string;
     BASIC_AUTH_PASSWORD?: string;
-    GITHUB_TOKEN?: string;
-    GITHUB_REPOSITORY?: string;
-    GITHUB_ISSUE_ASSIGNEE?: string;
+    RATE_LIMIT_REQUIRED?: string;
+    ENTRY_LIMITER?: RequestLimiter;
+    WRITE_LIMITER?: RequestLimiter;
+    HEAVY_LIMITER?: RequestLimiter;
     ASSETS?: Fetcher;
   };
 };

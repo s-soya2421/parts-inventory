@@ -14,7 +14,7 @@ export function BugReportPage() {
   const [input, setInput] = useState<BugReportInput>(initialInput);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ issueUrl: string | null; syncStatus: string } | null>(null);
+  const [result, setResult] = useState(false);
 
   function update<K extends keyof BugReportInput>(key: K, value: BugReportInput[K]) {
     setInput((current) => ({ ...current, [key]: value }));
@@ -23,12 +23,12 @@ export function BugReportPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setResult(null);
+    setResult(false);
     try {
       setIsSubmitting(true);
-      const report = await apiClient.createBugReport(input);
+      await apiClient.createBugReport(input);
       setInput(initialInput);
-      setResult({ issueUrl: report.githubIssueUrl ?? null, syncStatus: report.githubSyncStatus });
+      setResult(true);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "不具合報告の送信に失敗しました。時間をおいて再試行してください。");
     } finally {
@@ -42,14 +42,9 @@ export function BugReportPage() {
         <section className="panel-card grid gap-3 p-5">
           <h1 className="text-xl font-semibold text-slate-950">不具合を報告</h1>
           <div className="rounded-md bg-app-soft p-4 text-sm text-app-link">
-            {result.syncStatus === "created" ? "GitHub Issueを作成し、担当者へ通知しました。" : "報告を受け付けました。GitHubへの連携は管理者が確認します。"}
+            報告を保存しました。担当者への自動通知は行われません。
           </div>
-          {result.issueUrl && (
-            <a className="btn btn-primary justify-self-start" href={result.issueUrl} target="_blank" rel="noreferrer">
-              GitHub Issueを開く
-            </a>
-          )}
-          <button className="btn justify-self-start" onClick={() => setResult(null)}>続けて報告する</button>
+          <button className="btn justify-self-start" onClick={() => setResult(false)}>続けて報告する</button>
         </section>
       </div>
     );
@@ -59,8 +54,8 @@ export function BugReportPage() {
     <div className="grid gap-4">
       <section className="panel-card p-4">
         <h1 className="text-xl font-semibold text-slate-950">不具合を報告</h1>
-        <p className="mt-1 text-sm text-slate-600">内容はGitHub Issueとして登録されます。再現手順を具体的に書いてもらえると、修正しやすくなります。</p>
-        <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">パスワード、APIキー、個人情報、購入情報などの秘密は入力しないでください。報告内容はGitHub Issueに転記され、サイト側の控えは最大90日保存されます。</p>
+        <p className="mt-1 text-sm text-slate-600">内容はアプリ内に保存されます。再現手順を具体的に書いてもらえると、修正しやすくなります。</p>
+        <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">パスワード、APIキー、個人情報、購入情報などの秘密は入力しないでください。報告内容は外部サービスに送信されません。90日を経過した報告は次回の報告時に削除されます。</p>
       </section>
 
       <form className="panel-card grid max-w-3xl gap-4 p-4" onSubmit={submit}>
@@ -138,7 +133,7 @@ export function BugReportPage() {
 
         {error && <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         <button className="btn btn-primary justify-self-start" disabled={isSubmitting}>
-          {isSubmitting ? "送信中…" : "GitHubへ不具合を送信"}
+          {isSubmitting ? "送信中…" : "不具合を報告"}
         </button>
       </form>
     </div>

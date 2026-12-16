@@ -69,32 +69,23 @@ describe("bug reports", () => {
     expect(body.data).toMatchObject({ title: input.title, severity: "high", githubSyncStatus: "pending", githubIssueUrl: null });
   });
 
-  it("creates and assigns a GitHub Issue when configured", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ number: 42, html_url: "https://github.com/s-soya2421/parts-inventory/issues/42" }), { status: 201 }),
-    );
+  it("never sends reports externally even with legacy GitHub secrets", async () => {
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    client = createTestClient({
+    const legacyBindings = {
+      BASIC_AUTH_USER: "inventory",
       GITHUB_TOKEN: "test-token",
-      GITHUB_REPOSITORY: "s-soya2421/parts-inventory",
-      GITHUB_ISSUE_ASSIGNEE: "s-soya2421",
-    });
-
+      GITHUB_REPOSITORY: "example/repo",
+      GITHUB_ISSUE_ASSIGNEE: "example",
+    };
+    client = createTestClient(legacyBindings);
     const { response, body } = await client.request("/api/bug-reports", {
       method: "POST",
       body: JSON.stringify(input),
     });
-
     expect(response.status).toBe(201);
-    expect(body.data).toMatchObject({ githubSyncStatus: "created", githubIssueNumber: 42, githubIssueUrl: "https://github.com/s-soya2421/parts-inventory/issues/42" });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://api.github.com/repos/s-soya2421/parts-inventory/issues",
-      expect.objectContaining({ method: "POST" }),
-    );
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
-      title: `[Bug] ${input.title}`,
-      assignees: ["s-soya2421"],
-    });
+    expect(body.data).toMatchObject({ githubSyncStatus: "pending", githubIssueUrl: null, githubIssueNumber: null });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("limits repeated reports from the same client", async () => {
