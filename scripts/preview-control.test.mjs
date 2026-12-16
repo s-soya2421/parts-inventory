@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { authorize, requireIndependentApproval, OWNER, OWNER_ID, UPSTREAM, FORK } from "./preview-control.mjs";
+import { authorize, verifyPinnedRequest, requireIndependentApproval, OWNER, OWNER_ID, UPSTREAM, FORK } from "./preview-control.mjs";
 import { buildConfigs, exactResource, resourceNames, validateArtifact, previewCredentials } from "./preview-deploy.mjs";
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ test("only exact authorized account and current commit deploy", () => {
   assert.deepEqual(authorize(event, pr, context), { mode: "deploy", number: "39", sha });
   for (const patch of [{actor:"outsider"},{actorId:1},{triggeringActor:"outsider"},{attempt:2},{repository:FORK}]) assert.throws(() => authorize(event,pr,{...context,...patch}));
   for (const patch of [{state:"closed"},{draft:true},{user:{id:1}},{head:{...pr.head,sha:"b".repeat(40)}},{head:{...pr.head,repo:{...pr.head.repo,id:1}}},{base:{...pr.base,ref:"other"}}]) assert.throws(() => authorize(event,{...pr,...patch},context));
-  for (const body of ["/preview deploy", "/preview deploy " + sha + "; echo x", "/preview deploy " + "b".repeat(40)]) assert.throws(() => authorize({...event,comment:{...event.comment,body}},pr,context));
+  for (const body of ["/preview deploy latest", "/preview deploy " + sha.slice(0,7), "/preview deploy " + sha + "; echo x", "/preview deploy " + "b".repeat(40)]) assert.throws(() => authorize({...event,comment:{...event.comment,body}},pr,context));
   assert.throws(() => authorize({...event,comment:{...event.comment,user:{login:OWNER,id:1}}},pr,context));
 });
 test("authorized cleanup works after close", () => {
@@ -58,4 +58,18 @@ test("only recorded repository owner approval for preview is accepted", () => {
   requireIndependentApproval([review],ownerId);
   for (const rows of [[], [{...review,state:"rejected"}],[{...review,user:{id:OWNER_ID}}],[{...review,environments:[{name:"production"}]}]]) assert.throws(() => requireIndependentApproval(rows,ownerId));
   assert.throws(() => requireIndependentApproval([review],OWNER_ID));
+});
+
+test("omitted SHA pins the head at authorization and refuses a later push", () => {
+  const automatic = {...event, comment:{...event.comment, body:"/preview deploy"}};
+  const pinned = authorize(automatic, pr, context);
+  assert.deepEqual(pinned, {mode:"deploy",number:"39",sha});
+  verifyPinnedRequest(pinned,"deploy",sha);
+  const newer = authorize(automatic,{...pr,head:{...pr.head,sha:"b".repeat(40)}},context);
+  assert.throws(() => verifyPinnedRequest(newer,"deploy",pinned.sha));
+  for (const invalid of [undefined,"",sha.slice(0,7)]) assert.throws(() => verifyPinnedRequest(pinned,"deploy",invalid));
+  assert.throws(() => verifyPinnedRequest(pinned,"cleanup",""));
+  assert.throws(() => authorize(automatic,{...pr,draft:true},context));
+  assert.throws(() => authorize(automatic,pr,{...context,actor:"outsider"}));
+  for (const invalid of [undefined,null,"x".repeat(40)]) assert.throws(() => authorize(automatic,{...pr,head:{...pr.head,sha:invalid}},context));
 });

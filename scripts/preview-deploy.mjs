@@ -180,7 +180,7 @@ async function deploy(pr) {
       if (!existingPreview && attemptedPreview) {
         const created = await previewByName(names.preview);
         if (created) {
-          if (!/^[0-9a-f]{32}$/i.test(created.id)) throw new Error("Unexpected Preview ID during rollback");
+          if (!/^[0-9a-f]{32}$/i.test(created.id)) throw new Error("Unexpected Preview ID during rollback", { cause: error });
           await cf("/workers/workers/" + WORKER + "/previews/" + created.id, "DELETE");
         }
       }
@@ -189,7 +189,7 @@ async function deploy(pr) {
         const current = await databaseByName(names.database);
         if (current && db?.name === names.database && UUID.test(db.uuid) && current.uuid === db.uuid) {
           await cf("/d1/database/" + db.uuid, "DELETE");
-        } else if (current) throw new Error("D1 identity changed during rollback");
+        } else if (current) throw new Error("D1 identity changed during rollback", { cause: error });
       }
     } catch {
       console.error("Rollback incomplete; inspect PR resources and run authorized cleanup.");

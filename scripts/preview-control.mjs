@@ -22,10 +22,19 @@ export function authorize(event, pull, context) {
       pull.head?.repo?.id !== 1265827272) throw new Error("Unexpected pull request identity");
   const body = event.comment.body.trim();
   if (body === "/preview cleanup") return { mode: "cleanup", number, sha: "" };
-  const match = /^\/preview deploy ([0-9a-f]{40})$/.exec(body);
-  if (!match || pull.state !== "open" || pull.draft || !SHA.test(pull.head.sha) || match[1] !== pull.head.sha)
-    throw new Error("Use /preview deploy followed by the exact current 40-character SHA of an open non-draft PR");
-  return { mode: "deploy", number, sha: match[1] };
+  const match = /^\/preview deploy(?: ([0-9a-f]{40}))?$/.exec(body);
+  const sha = pull.head?.sha;
+  if (!match || pull.state !== "open" || pull.draft || typeof sha !== "string" || !SHA.test(sha) ||
+      (match[1] !== undefined && match[1] !== sha))
+    throw new Error("Use /preview deploy, optionally followed by the exact current 40-character SHA of an open non-draft PR");
+  return { mode: "deploy", number, sha };
+}
+
+export function verifyPinnedRequest(result, expectedMode, expectedSha) {
+  if (expectedMode && result.mode !== expectedMode) throw new Error("Mode changed");
+  if (expectedMode === "deploy" && (typeof expectedSha !== "string" || !SHA.test(expectedSha) || result.sha !== expectedSha))
+    throw new Error("PR changed after authorization or pinned SHA missing");
+  if (expectedSha && result.sha !== expectedSha) throw new Error("PR changed after authorization");
 }
 
 export function requireIndependentApproval(reviews, ownerId) {
@@ -61,9 +70,11 @@ async function main() {
     triggeringActor: process.env.TRIGGERING_ACTOR, attempt: process.env.GITHUB_RUN_ATTEMPT,
     repository: process.env.GITHUB_REPOSITORY,
   });
-  if (process.env.EXPECTED_SHA && result.sha !== process.env.EXPECTED_SHA) throw new Error("PR changed after authorization");
-  if (process.env.EXPECTED_MODE && result.mode !== process.env.EXPECTED_MODE) throw new Error("Mode changed");
+  verifyPinnedRequest(result, process.env.EXPECTED_MODE, process.env.EXPECTED_SHA);
   if (process.env.REQUIRE_PREVIEW_APPROVAL === "true") await verifyApproval(event);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(result).map(([k,v]) => k + "=" + v + "\n").join(""));
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+    "### Authorized preview request\n\nPR: #" + result.number + "\n\nMode: " + result.mode +
+    (result.sha ? "\n\nPinned commit: [" + result.sha + "](https://github.com/" + FORK + "/commit/" + result.sha + ")" : "") + "\n");
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main();
