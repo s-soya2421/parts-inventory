@@ -47,7 +47,7 @@ describe("parts list deletion", () => {
     });
     vi.mocked(apiClient.deletePart).mockImplementation(async () => { deleted = true; return { ok: true }; });
     mount("/parts?page=2&pageSize=50&categoryId=1");
-    const buttons = await screen.findAllByRole("button", { name: "削除", exact: true });
+    const buttons = await screen.findAllByRole("button", { name: /^削除$/ });
     fireEvent.click(buttons[0]);
     await waitFor(() => {
       const params = new URLSearchParams(screen.getByTestId("location").textContent ?? "");
@@ -61,9 +61,9 @@ describe("parts list deletion", () => {
     vi.mocked(apiClient.listParts).mockResolvedValue({ items: [part(1)], total: 1, page: 1, pageSize: 50 });
     vi.mocked(apiClient.deletePart).mockRejectedValue(new Error("関連データの制約"));
     mount("/parts?categoryId=1");
-    const buttons = await screen.findAllByRole("button", { name: "削除", exact: true });
+    const buttons = await screen.findAllByRole("button", { name: /^削除$/ });
     fireEvent.click(buttons[0]);
     expect((await screen.findByRole("alert")).textContent).toContain("関連データの制約");
-    expect(screen.getAllByRole("button", { name: "削除", exact: true }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /^削除$/ }).length).toBeGreaterThan(0);
   });
 });
