@@ -1,0 +1,21 @@
+name = "parts-inventory-pilot"
+main = "src/worker/service.ts"
+compatibility_date = "2026-06-03"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "pilot.example.com", custom_domain = true }]
+
+[vars]
+WORKSPACE_HOST = "pilot.example.com"
+
+[assets]
+directory = "./dist/client"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "parts-inventory-pilot"
+database_id = "REPLACE_WITH_NEW_D1_UUID"

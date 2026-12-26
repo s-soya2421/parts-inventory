@@ -49,3 +49,7 @@ pnpm-debug.log*
 Thumbs.db
 
 .pnpm-store
+
+# Per-workspace service configuration
+wrangler.service.toml
+scripts/init-workspace.local.sql
